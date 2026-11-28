@@ -4,7 +4,7 @@ import {authUser,authSession,readAuth,storeAuth,clearAuth} from '../lib/auth/ses
 import {credentialsUser} from '../lib/auth/credentials.ts';
 const fixture={token:'synthetic-internal-token',userId:'11111111-1111-4111-8111-111111111111',role:'OWNER',email:'owner@example.invalid',fullName:'Synthetic Owner'};
 test('custom and NextAuth credentials map the same internal identity without replacing role',async () => {
-  for(const role of ['CUSTOMER','OWNER','ADMIN']) {
+  for(const role of ['CUSTOMER','OWNER','ADMIN','TRANSPORT_OPERATOR','TOUR_OPERATOR']) {
     const response={...fixture,role};let body;
     const user=await credentialsUser({email:fixture.email,password:'synthetic-test-password'},'http://synthetic.invalid',async (_url,options)=>{body=JSON.parse(options.body);assert.ok(options.signal);return Response.json(response);});
     assert.deepEqual(body,{usernameOrEmail:fixture.email,password:'synthetic-test-password'});

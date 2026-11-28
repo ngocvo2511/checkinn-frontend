@@ -413,6 +413,8 @@ function LoginModal({ onClose, onOpenHostSignup, next = null }: { onClose: () =>
         router.push("/admin/dashboard");
       } else if (role.includes("owner") || role.includes("host")) {
         router.push("/host/dashboard");
+      } else if (role.endsWith("_operator")) {
+        router.push("/operator");
       } else {
         // Full page load to update the UI: back to the page that asked for sign-in, or reload here.
         if (next) location.assign(next);
@@ -973,6 +975,8 @@ function SignupModal({ onClose, variant = 'user' }: { onClose: () => void; varia
           router.push("/admin/dashboard");
         } else if (role.includes("owner") || role.includes("host") || selectedVariant === "host") {
           router.push("/host/dashboard");
+        } else if (role.endsWith("_operator")) {
+          router.push("/operator");
         } else {
           location.reload();
         }
