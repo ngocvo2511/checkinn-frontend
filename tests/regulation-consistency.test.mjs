@@ -26,3 +26,27 @@ test('every regulation request has an abort deadline covering response body cons
   try {assert.deepEqual(await regulationsApi.getSnapshots(),[]);assert.ok(signal instanceof AbortSignal);}
   finally{globalThis.fetch=original;}
 });
+async function withFetch(impl,run){
+  const original=globalThis.fetch;globalThis.fetch=impl;
+  try{return await run();}finally{globalThis.fetch=original;}
+}
+test('review reward returns points and sends a public request without authorization',async()=>{
+  let url,headers;
+  const fetchStub=body=>async(u,options)=>{url=String(u);headers=options.headers??{};return new Response(JSON.stringify(body));};
+  assert.deepEqual(await withFetch(fetchStub({points:20}),()=>regulationsApi.getReviewReward()),{points:20});
+  assert.ok(url.endsWith('/api/regulations/typed/review-reward'));
+  assert.equal(Object.keys(headers).some(key=>key.toLowerCase()==='authorization'),false);
+  assert.deepEqual(await withFetch(fetchStub({points:0}),()=>regulationsApi.getReviewReward()),{points:0});
+});
+test('review reward rejects invalid bodies',async()=>{
+  for(const body of [JSON.stringify({points:-1}),JSON.stringify({points:1.5}),JSON.stringify({points:'20'}),'{}','not json']){
+    await withFetch(async()=>new Response(body),()=>assert.rejects(()=>regulationsApi.getReviewReward(),
+      error=>error.name==='RegulationApiError' && error.status===null,body));
+  }
+});
+test('review reward reports HTTP and network failures',async()=>{
+  await withFetch(async()=>new Response('x',{status:500}),()=>assert.rejects(()=>regulationsApi.getReviewReward(),
+    error=>error.name==='RegulationApiError' && error.status===500));
+  await withFetch(async()=>{throw new TypeError('network');},()=>assert.rejects(()=>regulationsApi.getReviewReward(),
+    error=>error.name==='RegulationApiError' && error.status===null));
+});
