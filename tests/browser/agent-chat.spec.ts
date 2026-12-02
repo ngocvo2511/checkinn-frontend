@@ -1,0 +1,66 @@
+import {test,expect,type Page} from '@playwright/test';
+const id='a'.repeat(22),reference='ref_'+'b'.repeat(32);
+const token='synthetic.'+Buffer.from(JSON.stringify({role:'CUSTOMER'})).toString('base64')+'.signature';
+const initial={conversationId:id,revision:0,status:'CREATED',outcome:null,message:null,criteria:{},missingCriteria:[],pendingClarification:null,pendingConfirmation:null,selection:null,results:[],requiredActions:[],disclosures:[],errors:[],ingressGeneration:null};
+const hotel={type:'HOTEL',source:'SEARCH_RESULT',reference,name:'Khách sạn kiểm thử',referencePrice:800000,priceScope:'BASE_REFERENCE_PRICE_NOT_FINAL_TOTAL',availabilityScope:'NOT_CHECKED'};
+const cors={'access-control-allow-origin':'*','access-control-allow-headers':'Authorization,Content-Type','access-control-allow-methods':'GET,POST,OPTIONS'};
+type Reply={status?:number;body?:object;delay?:number};
+async function setup(page:Page,respond:(path:string,body:Record<string,unknown>|null,method:string)=>Reply|Promise<Reply>=()=>({body:initial}),role='CUSTOMER') {
+ await page.addInitScript(({role,token})=>{localStorage.setItem('token',token);localStorage.setItem('user',JSON.stringify({userId:'11111111-1111-4111-8111-111111111111',token,role,fullName:'Chat Tester',provider:'credentials'}));},{role,token});
+ await page.route('**/*',async route=>{const u=new URL(route.request().url());
+  if(u.pathname==='/api/auth/session')return route.fulfill({json:{}});
+  if(u.port==='8080'){
+   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
+   if(u.pathname.startsWith('/api/agent/')){expect(route.request().headers().authorization).toBe(`Bearer ${token}`);const body=route.request().postDataJSON();if(body)expect(body).not.toHaveProperty('ingressGeneration');const r=await respond(u.pathname,body,route.request().method());if(r.delay)await new Promise(a=>setTimeout(a,r.delay));return route.fulfill({status:r.status||200,headers:cors,json:r.body||initial});}
+   return route.fulfill({headers:cors,json:[]});
+  }
+  if(u.origin!=='http://127.0.0.1:3327')return route.abort();return route.continue();
+ });
+ await page.goto('/');
+}
+async function open(page:Page){await page.getByRole('button',{name:'Mở trợ lý CheckInn'}).click();await expect(page.getByRole('status')).toHaveCount(0);}
+async function send(page:Page,text='Tìm khách sạn ở Đà Nẵng'){await page.getByLabel('Tin nhắn cho trợ lý').fill(text);await page.getByRole('button',{name:'Gửi tin nhắn',exact:true}).click();}
+test('01 customer welcome/create, suggestions, keyboard minimize and reopen history',async({page})=>{
+ await setup(page,async(path)=>({body:path.endsWith('/messages')?{...initial,revision:1,message:'Kết quả tìm kiếm',results:[hotel]}:initial}));await open(page);
+ await page.getByRole('button',{name:'Tìm khách sạn ở Đà Nẵng',exact:true}).click();await expect(page.getByText('Kết quả tìm kiếm', {exact:true})).toBeVisible();
+ await page.getByLabel('Tin nhắn cho trợ lý').press('Escape');await expect(page.getByRole('dialog')).toHaveCount(0);await open(page);await expect(page.getByText('Khách sạn kiểm thử',{exact:true})).toBeVisible();
+});
+test('02 browse/reference price, dated/filter results, empty versus dependency error',async({page})=>{
+ let n=0;await setup(page,path=>({body:path.endsWith('/messages')?{...initial,revision:++n,outcome:n===3?'EMPTY':n===4?'UNAVAILABLE':'ANSWER',message:n===3?'Không tìm thấy kết quả':n===4?'Không thể kiểm tra dữ liệu':'Kết quả',results:n===1?[hotel]:n===2?[{...hotel,priceScope:'BASE_PRICE_PER_ROOM_NIGHT_NOT_FINAL_TOTAL',checkIn:'2026-12-10',checkOut:'2026-12-12',availableRooms:2,availabilityScope:'CHECKED_AT_READ_TIME_NOT_HELD'}]:[],errors:n===4?['DEPENDENCY_UNAVAILABLE']:[]}:initial}));await open(page);await send(page);await expect(page.getByText('Chưa kiểm tra phòng trống.',{exact:true})).toBeVisible();await expect(page.getByText('Giá tham khảo cơ sở;', {exact:false})).toBeVisible();
+ await send(page,'10/12/2026 đến 12/12/2026, tối đa 1000000 VND/phòng/đêm');await expect(page.getByText('Giá cơ sở theo ngày lưu trú;', {exact:false})).toBeVisible();await expect(page.getByText('Số phòng trống được trả về: 2')).toBeVisible();
+ await send(page,'Huế');await expect(page.getByText('Không tìm thấy kết quả',{exact:true})).toBeVisible();await expect(page.getByText('Không có kết quả phù hợp trong dữ liệu trả về.',{exact:true})).toBeVisible();await send(page,'Kiểm tra lại');await expect(page.getByText('đây không phải kết quả trống.',{exact:false})).toBeVisible();
+});
+test('03 hotel and room selection only opaque references',async({page})=>{
+ let revision=0;const bodies:unknown[]=[];await setup(page,(path,body)=>{if(path.endsWith('/selections')){bodies.push(body);return {body:{...initial,revision:++revision,status:'SELECTED',selection:{type:'ROOM'}}};}return {body:path.endsWith('/messages')?{...initial,revision:++revision,message:'Chọn kết quả',results:[{...hotel,type:revision===1?'HOTEL':'ROOM',source:'ROOM_LIST'}]}:initial};});await open(page);await send(page);await page.getByRole('button',{name:'Chọn khách sạn',exact:true}).click();await expect(page.getByText('Đã chọn.',{exact:false})).toBeVisible();await send(page,'Các loại phòng');await page.getByRole('button',{name:'Chọn phòng',exact:true}).click();await expect.poll(()=>bodies.length).toBe(2);expect(bodies[0]).toEqual({expectedRevision:1,reference});
+});
+test('04 exact pending occupancy confirmation and clarification',async({page})=>{
+ const pending={confirmationType:'OCCUPANCY',adults:2,children:0,rooms:1};let captured:unknown;
+ await setup(page,(path,body)=>{if(path.endsWith('/confirmations')){captured=body;return {body:{...initial,revision:2,status:'OCCUPANCY_CONFIRMED'}};}return {body:path.endsWith('/messages')?{...initial,revision:1,status:'NEED_OCCUPANCY',message:'Vui lòng xác nhận',pendingConfirmation:pending,pendingClarification:'OCCUPANCY'}:initial};});await open(page);await send(page);await page.getByRole('button',{name:'Xác nhận số khách và số phòng',exact:true}).click();await expect(page.getByText('Đã xác nhận số khách', {exact:false})).toBeVisible();expect(captured).toEqual({expectedRevision:1,confirmationType:'OCCUPANCY',occupancy:{adults:2,children:0,rooms:1}});
+});
+test('05 availability date change does not imply hold',async({page})=>{
+ let n=0;await setup(page,path=>({body:path.endsWith('/messages')?{...initial,revision:++n,message:'Kiểm tra phòng',results:[{type:'AVAILABILITY',source:'AVAILABILITY_CHECK',reference:null,available:n===1,availableRooms:n===1?3:0,availabilityScope:'CHECKED_AT_READ_TIME_NOT_HELD',checkIn:n===1?'2026-12-10':'2026-12-15',checkOut:'2026-12-17'}]}:initial}));await open(page);await send(page);await expect(page.getByText('Còn phòng cho yêu cầu này: 3')).toBeVisible();await send(page,'Đổi ngày');await expect(page.getByText('Hết phòng cho yêu cầu này: 0')).toBeVisible();await expect(page.getByText('Tại thời điểm kiểm tra. Chưa giữ phòng.').last()).toBeVisible();
+});
+test('06 comparison and nullable review facts render without arithmetic',async({page})=>{
+ await setup(page,path=>({body:path.endsWith('/messages')?{...initial,revision:1,message:'So sánh hai khách sạn',results:[hotel,{...hotel,name:'Khách sạn thứ hai',reference:null},{type:'REVIEW_SUMMARY',source:'REVIEW_SUMMARY',reference:null,totalReviews:2,averageRating:8.5}],disclosures:['COMPARISON_TWO_SELECTED_ONLY']}:initial}));await open(page);await send(page);await expect(page.getByText('2 đánh giá · Điểm trung bình 8.5')).toBeVisible();await expect(page.getByText('So sánh chỉ áp dụng cho hai khách sạn đã chọn.')).toBeVisible();
+});
+test('07 expired reference after human reading interval offers reselection, no replay',async({page})=>{
+ let posts=0;await setup(page,(path,_body,method)=>{if(path.endsWith('/selections')){posts++;return {status:409,body:{code:'SELECTION_NOT_ADMITTED'}};}return {body:method==='GET'?{...initial,revision:1,status:'SNAPSHOT'}:path.endsWith('/messages')?{...initial,revision:1,message:'Danh sách phòng',results:[{...hotel,type:'ROOM'}]}:initial};});await open(page);await send(page);await expect(page.getByRole('button',{name:'Chọn phòng',exact:true})).toBeVisible();await new Promise(r=>setTimeout(r,31000));await page.getByRole('button',{name:'Chọn phòng',exact:true}).click();await expect(page.getByRole('dialog').getByRole('alert')).toContainText('chọn lại');expect(posts).toBe(1);await expect(page.getByRole('button',{name:'Chọn phòng',exact:true})).toBeDisabled();
+});
+test('08 conversation expiry clears private transcript and starts fresh',async({page})=>{
+ let create=0;await setup(page,path=>path.endsWith('/messages')?{status:404,body:{code:'NOT_FOUND'}}:{body:{...initial,conversationId:(++create===1?'a':'c').repeat(22)}});await open(page);await send(page,'Nội dung riêng');await expect(page.getByRole('log').getByText('Nội dung riêng',{exact:true})).toHaveCount(0);await page.getByRole('button',{name:'Bắt đầu phiên mới',exact:true}).click();await expect.poll(()=>create).toBe(2);
+});
+test('09 out of order response and REQUEST_SUPERSEDED never overwrite latest',async({page})=>{
+ let n=0;await setup(page,path=>{if(!path.endsWith('/messages'))return {body:initial};n++;return n===1?{body:{...initial,revision:2,message:'Phản hồi cũ',ingressGeneration:1},delay:800}:{body:{...initial,revision:1,message:'Phản hồi mới',ingressGeneration:2}};});await open(page);await send(page,'Tin cũ');await send(page,'Tin mới');await expect(page.getByText('Phản hồi mới',{exact:true})).toBeVisible();await page.getByLabel('Tin nhắn cho trợ lý').fill('Tin cũ');await page.waitForTimeout(1000);await expect(page.getByText('Phản hồi cũ',{exact:true})).toHaveCount(0);await expect(page.getByLabel('Tin nhắn cho trợ lý')).toHaveValue('Tin cũ');
+});
+test('10 stale/busy/504 recover with GET, no automatic POST replay',async({page})=>{
+ let posts=0,gets=0;await setup(page,(path,_body,method)=>{if(method==='GET'){gets++;return {body:{...initial,revision:posts,status:'SNAPSHOT'}};}if(path.endsWith('/messages')){posts++;return {status:posts===3?504:409,body:{code:posts===1?'STALE_REVISION':posts===2?'SESSION_BUSY':'DEPENDENCY_TIMEOUT'}};}return {body:initial};});await open(page);for(let i=1;i<=3;i++){await send(page,'Kiểm tra '+i);await expect.poll(()=>gets).toBe(i);await expect(page.getByRole('status')).toHaveCount(0);}expect(posts).toBe(3);
+});
+test('11 401/403/429/503 feedback and customer-only visibility',async({page})=>{
+ for(const status of [429,503,401,403]){await setup(page,path=>path.endsWith('/messages')?{status,body:{code:'UNAVAILABLE',message:'private provider body'}}:{body:initial});await open(page);await send(page);await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();await expect(page.getByText('private provider body')).toHaveCount(0);}
+ await setup(page,()=>({body:initial}),'OWNER');await expect(page.getByRole('button',{name:'Mở trợ lý CheckInn'})).toHaveCount(0);
+});
+test('12 account switch/logout isolation and desktop/mobile screenshots',async({page})=>{
+ await setup(page,path=>({body:path.endsWith('/messages')?{...initial,revision:1,message:'Thông tin phiên A',results:[hotel]}:initial}));await open(page);await send(page);await expect(page.getByText('Thông tin phiên A',{exact:true})).toBeVisible();await page.screenshot({path:'test-results/agent/desktop.png'});await page.setViewportSize({width:390,height:844});await expect(page.getByRole('dialog')).toBeVisible();expect(await page.getByRole('dialog').evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0 && r.right<=innerWidth && el.scrollWidth<=el.clientWidth;})).toBe(true);await page.screenshot({path:'test-results/agent/mobile.png'});
+ await page.evaluate(()=>{const user=JSON.parse(localStorage.getItem('user')!);user.userId='22222222-2222-4222-8222-222222222222';user.token='other-synthetic-token';localStorage.setItem('user',JSON.stringify(user));localStorage.setItem('token',user.token);window.dispatchEvent(new Event('checkinn:auth-changed'));});await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.getByText('Thông tin phiên A',{exact:true})).toHaveCount(0);
+ await page.evaluate(()=>{localStorage.removeItem('user');localStorage.removeItem('token');window.dispatchEvent(new Event('checkinn:auth-changed'));});await expect(page.getByRole('button',{name:'Mở trợ lý CheckInn'})).toHaveCount(0);
+});
