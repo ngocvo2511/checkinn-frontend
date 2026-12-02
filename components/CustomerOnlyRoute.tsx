@@ -38,6 +38,11 @@ export function CustomerOnlyRoute({ children }: CustomerOnlyRouteProps) {
           setIsAllowed(false);
           return;
         }
+        if (role === 'TRANSPORT_OPERATOR' || role === 'TOUR_OPERATOR') {
+          router.replace('/operator');
+          setIsAllowed(false);
+          return;
+        }
         
         // If CUSTOMER or other role, allow access
         setIsAllowed(true);

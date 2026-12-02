@@ -25,6 +25,8 @@ const SERVER_MESSAGES: Record<string, string> = {
   ROUTE_NOT_SUBMITTABLE: 'Tuyến này không thể gửi duyệt ở trạng thái hiện tại.',
   ROUTE_NOT_APPROVED: 'Chỉ thêm chuyến cho tuyến đã được duyệt.',
   ROUTE_NOT_PENDING: 'Tuyến này không còn chờ duyệt.',
+  ROUTE_INACTIVE: 'Tuyến đang tạm ẩn, hãy bật lại trước khi thêm chuyến.',
+  TOUR_INACTIVE: 'Tour đang tạm ẩn, hãy bật lại trước khi thêm lịch khởi hành.',
   TOUR_NOT_EDITABLE: 'Chỉ sửa được tour ở trạng thái nháp hoặc bị từ chối.',
   TOUR_NOT_SUBMITTABLE: 'Tour này không thể gửi duyệt ở trạng thái hiện tại.',
   TOUR_NOT_APPROVED: 'Chỉ thêm lịch khởi hành cho tour đã được duyệt.',
