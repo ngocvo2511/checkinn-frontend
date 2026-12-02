@@ -1,5 +1,44 @@
 # Regression checks
 
+## Chatbot — Batch 10B.8 (01/12/2026)
+
+`playwright.agent-live.config.ts` starts the production standalone artifact at
+loopback 3000, requires `CHECKINN_AGENT_LIVE_BROWSER=true` and an independently
+started, authorized production Gemini Agent with isolated synthetic services.
+No scripted FAKE bridge, automatic retries, trace or login screenshots. The
+initial formal spec is single-use; `CHECKINN_AGENT_LIVE_PHASE=closure` selects
+the separately frozen recovery/filters/security phase, and `auth` selects the
+zero-model actual logout/account-switch check. Minimize the widget before using
+the page account menu. All phases share one backend
+durable budget; changing phase never resets it. Both specs are excluded from
+the default intercepted browser suite. Do not rerun into existing evidence.
+
+See backend `Docs/ai-agent/full-system-acceptance-v1/README.md` for start/stop,
+configuration, accounting and troubleshooting. Room identity/evidence remain
+30s from the original READ. Recovery may require finding/selecting the hotel
+again before listing rooms. Frontend deadline is 50s around Gateway 45s; no
+change to Agent/model/tool budgets or automatic POST replay.
+
+## Chatbot — Batch 10B.7 (01/12/2026)
+
+`npm run test:agent` checks the public DTO/transport and in-memory conversation
+lifecycle. It is also included in `npm run test:regression`.
+`npm run test:agent:browser` runs 12 deterministic intercepted-API scenarios on
+Next Webpack dev at loopback 3327 using Edge; no backend or model is contacted.
+The 31-second reference-reading test deliberately uses real elapsed time.
+
+The separate `playwright.agent-actual.config.ts` uses port 3000 (Gateway CORS)
+and requires `CHECKINN_AGENT_ACTUAL_BROWSER=true`, the verified synthetic 10B.6A
+local runtime, and the opt-in `FrontendBrowserRuntimeTest` scripted FAKE planner.
+It performs actual UI login and actual Gateway/Agent/Hotel/Redis calls, blocks
+non-loopback browser traffic, and never calls Gemini. It does not provision or
+delete fixtures, start a hosted stack, or run under the default browser config.
+Do not enable tracing or login screenshots containing credential material.
+
+See backend `Docs/ai-agent/BATCH10B7_FRONTEND_CHATBOT_INTEGRATION_REPORT.md` for
+exact runtime commands, screenshots, coverage distinctions and retained blockers.
+Default runtime remains Agent OFF / FAKE / live OFF.
+
 Media/private-document checkpoint (09/11/2026), `fix/media-storage-boundaries`:
 Node regression116/116 and `npx playwright test
 --config=playwright.documents.config.ts`4/4 pass. New coverage distinguishes
