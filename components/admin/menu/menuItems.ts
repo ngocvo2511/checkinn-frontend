@@ -13,6 +13,7 @@ const communityItems: AdminMenuItem[] = COMMUNITY_ENABLED
 
 export const adminMenuItems: AdminMenuItem[] = [
   ...communityItems,
+  {label:'Duyệt xe khách & tour',href:'/admin/travel-approvals',iconPath:'M4 6H20V16H18A2 2 0 0 1 14 16H10A2 2 0 0 1 6 16H4V6ZM6 8V11H18V8H6Z'},
   {label:'Xác minh số phòng',href:'/admin/inventory-reviews',iconPath:'M4 4H20V20H4V4ZM8 8H16V10H8V8Z'},
   {label:'Catalog tiện nghi',href:'/admin/amenities',iconPath:'M4 4H20V20H4V4ZM8 8H16V10H8V8Z'},
   {

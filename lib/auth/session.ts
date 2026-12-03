@@ -1,4 +1,6 @@
-export type InternalRole = 'CUSTOMER' | 'OWNER' | 'ADMIN';
+export type InternalRole = 'CUSTOMER' | 'OWNER' | 'ADMIN' | 'TRANSPORT_OPERATOR' | 'TOUR_OPERATOR';
+export const OPERATOR_ROLES: readonly InternalRole[] = ['TRANSPORT_OPERATOR', 'TOUR_OPERATOR'];
+const INTERNAL_ROLES: readonly string[] = ['CUSTOMER', 'OWNER', 'ADMIN', ...OPERATOR_ROLES];
 export interface AuthUser {
   userId: string; token: string; role: InternalRole; email: string; fullName: string;
   emailVerified?: boolean; avatar?: string; provider: 'credentials'; authSource: 'custom' | 'nextauth';
@@ -12,7 +14,7 @@ export function authUser(value: unknown, storedToken?: string | null): AuthUser 
   if (!data || (data.provider != null && data.provider !== 'credentials')) return null;
   const token=data.token ?? storedToken;
   const role=typeof data.role==='string' ? data.role.toUpperCase() : '';
-  if (!text(data.userId) || !text(token) || !['CUSTOMER','OWNER','ADMIN'].includes(role)) return null;
+  if (!text(data.userId) || !text(token) || !INTERNAL_ROLES.includes(role)) return null;
   return {userId:data.userId,token,role:role as InternalRole,email:typeof data.email==='string'?data.email:'',
     fullName:typeof data.fullName==='string'?data.fullName:'',emailVerified:typeof data.emailVerified==='boolean'?data.emailVerified:undefined,
     avatar:typeof data.avatar==='string'?data.avatar:undefined,provider:'credentials',authSource:data.authSource==='nextauth'?'nextauth':'custom'};

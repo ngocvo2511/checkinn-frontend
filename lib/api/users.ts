@@ -1,4 +1,4 @@
-import { bookingFetch } from './request-error.ts';
+import { bookingFetch, responseError } from './request-error.ts';
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080';
 
 export interface UserResponse {
@@ -120,5 +120,14 @@ export const userApi = {
       console.error('Error unlocking account:', error);
       throw error;
     }
+  },
+  /** Admin only. The backend accepts only CUSTOMER and the operator roles and rotates the user's sessions. */
+  changeRole: async (token: string, userId: string, role: 'CUSTOMER' | 'TRANSPORT_OPERATOR' | 'TOUR_OPERATOR'): Promise<void> => {
+    const response = await bookingFetch(`${API_BASE_URL}/api/user/admin/users/${encodeURIComponent(userId)}/role`, {
+      method: 'PUT',
+      headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role }),
+    });
+    if (!response.ok) throw await responseError(response);
   },
 };

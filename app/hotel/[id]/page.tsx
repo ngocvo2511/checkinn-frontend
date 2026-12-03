@@ -1672,6 +1672,8 @@ function LoginModal({ onClose, onSwitchToSignup }: { onClose: () => void; onSwit
         router.push("/admin/dashboard");
       } else if (role.includes("owner") || role.includes("host")) {
         router.push("/host/dashboard");
+      } else if (role.endsWith("_operator")) {
+        router.push("/operator");
       } else {
         // Reload page to update UI
         location.reload();

@@ -72,6 +72,26 @@ export default function AdminUserDetailPage() {
     }
   };
 
+  const assignable = ['CUSTOMER', 'TRANSPORT_OPERATOR', 'TOUR_OPERATOR'] as const;
+  type AssignableRole = typeof assignable[number];
+  const [nextRole, setNextRole] = useState<AssignableRole | ''>('');
+  const [roleMessage, setRoleMessage] = useState<string | null>(null);
+
+  const handleChangeRole = async () => {
+    if (!user || !nextRole || nextRole === user.role) return;
+    try {
+      setActionLoading(true);
+      setRoleMessage(null);
+      await userApi.changeRole(token!, userId, nextRole);
+      setUser({ ...user, role: nextRole });
+      setRoleMessage('Đã cập nhật vai trò. Người dùng cần đăng nhập lại để vai trò mới có hiệu lực.');
+    } catch (err) {
+      setRoleMessage(err instanceof Error && err.message ? err.message : 'Không thể cập nhật vai trò.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const handleUnlockAccount = async () => {
     if (!user) return;
 
@@ -218,6 +238,26 @@ export default function AdminUserDetailPage() {
                   </div>
                 </div>
               </div>
+
+              {(assignable as readonly string[]).includes(user.role) && (
+                <div className="rounded-2xl border border-[#E8E9F1] bg-white p-6 shadow-[0_14px_30px_rgba(0,0,0,0.08)]">
+                  <h3 className="mb-1 text-lg font-semibold text-[#0B2E68]">Vai trò đối tác</h3>
+                  <p className="mb-4 text-sm text-[#6A7280]">Cấp hoặc thu hồi quyền nhà xe / đơn vị lữ hành. Không áp dụng cho quản trị viên và chủ khách sạn.</p>
+                  <div className="flex gap-3">
+                    <select value={nextRole || user.role} onChange={e => setNextRole(e.target.value as AssignableRole)}
+                      className="flex-1 rounded-lg border border-[#E8E9F1] px-3 py-2 text-sm" aria-label="Vai trò mới">
+                      <option value="CUSTOMER">Khách hàng</option>
+                      <option value="TRANSPORT_OPERATOR">Nhà xe</option>
+                      <option value="TOUR_OPERATOR">Đơn vị lữ hành</option>
+                    </select>
+                    <button onClick={handleChangeRole} disabled={actionLoading || !nextRole || nextRole === user.role}
+                      className="rounded-lg bg-[#0066FF] px-4 py-2 font-medium text-white hover:bg-[#0052CC] disabled:cursor-not-allowed disabled:opacity-50">
+                      Cập nhật vai trò
+                    </button>
+                  </div>
+                  {roleMessage && <p className="mt-3 text-sm text-[#383E48]">{roleMessage}</p>}
+                </div>
+              )}
 
               {/* Actions Card */}
               <div className="rounded-2xl border border-[#E8E9F1] bg-white p-6 shadow-[0_14px_30px_rgba(0,0,0,0.08)]">

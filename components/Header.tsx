@@ -56,6 +56,22 @@ export default function Header({ onLogin, onSignup, onEditProfile }: { onLogin?:
         <Logo isScrolled={isScrolled} />
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-3">
+          {[['/transport', 'Xe khách'], ['/tours', 'Tour']].map(([href, label]) => (
+            <button key={href}
+              className={`hidden rounded-full px-4 py-2 text-sm font-medium md:inline-flex transition-colors ${isScrolled ? 'text-[#2B3037] hover:bg-[#F1F2F3]' : 'text-white hover:bg-white/10'}`}
+              onClick={() => router.push(href)}
+            >
+              {label}
+            </button>
+          ))}
+          {user && (user.role === 'TRANSPORT_OPERATOR' || user.role === 'TOUR_OPERATOR') && (
+            <button
+              className={`hidden rounded-full px-4 py-2 text-sm font-medium md:inline-flex transition-colors ${isScrolled ? 'text-[#2B3037] hover:bg-[#F1F2F3]' : 'text-white hover:bg-white/10'}`}
+              onClick={() => router.push('/operator')}
+            >
+              Kênh đối tác
+            </button>
+          )}
           {COMMUNITY_ENABLED && (
             <button
               className={`hidden rounded-full px-4 py-2 text-sm font-medium md:inline-flex transition-colors ${isScrolled ? 'text-[#2B3037] hover:bg-[#F1F2F3]' : 'text-white hover:bg-white/10'}`}
@@ -108,6 +124,14 @@ export default function Header({ onLogin, onSignup, onEditProfile }: { onLogin?:
                     >
                       Đặt chỗ của tôi
                     </button>
+                    {[['/transport', 'Xe khách'], ['/tours', 'Tour']].map(([href, label]) => (
+                      <button key={href}
+                        onClick={() => { router.push(href); setShowMenu(false); }}
+                        className="w-full px-4 py-2 text-left text-sm text-[#2B3037] hover:bg-[#F1F2F3] md:hidden"
+                      >
+                        {label}
+                      </button>
+                    ))}
                     {COMMUNITY_ENABLED && (
                       <button
                         onClick={() => { router.push('/community'); setShowMenu(false); }}
