@@ -9,6 +9,7 @@ import { authApi } from '@/lib/api/auth';
 import { loyaltyApi } from '@/lib/api/booking';
 import 'react-datepicker/dist/react-datepicker.css';
 import { bookingFetch } from '@/lib/api/request-error';
+import { pointsDisplay, POINTS_DEBT_EXPLANATION } from '@/lib/review-reward';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080';
 const MIN_PASSWORD_LENGTH = 12;
@@ -230,6 +231,8 @@ export default function PersonalDataForm() {
     }
   };
 
+  const availablePoints = pointsDisplay(formData.loyaltyPoints?.availablePoints);
+
   return (
     <div className="bg-[#f9f9f9] flex flex-col">
       <div className="flex-1 max-w-[1440px] mx-auto w-full px-[104px] py-8">
@@ -249,9 +252,9 @@ export default function PersonalDataForm() {
                     <h1 className="text-4xl font-semibold text-[#454c58] mb-2">Hồ sơ của tôi</h1>
                     <p className="text-lg text-[#8b94a4]">Thông tin và hoạt động cá nhân của bạn.</p>
                     <div className="flex gap-8 mt-4">
-                      <div className="bg-blue-50 px-4 py-2 rounded-lg">
-                        <p className="text-sm text-gray-600">Điểm tích luỹ</p>
-                        <p className="text-2xl font-semibold text-[#0057FF]">{formData.loyaltyPoints?.availablePoints || 0}</p>
+                      <div className={`${availablePoints.debt ? 'bg-red-50' : 'bg-blue-50'} px-4 py-2 rounded-lg`}>
+                        <p className="text-sm text-gray-600">{availablePoints.label}</p>
+                        <p data-testid="available-points" className={`text-2xl font-semibold ${availablePoints.debt ? 'text-red-600' : 'text-[#0057FF]'}`}>{availablePoints.amount}</p>
                       </div>
                       <div className="bg-green-50 px-4 py-2 rounded-lg">
                         <p className="text-sm text-gray-600">Tổng điểm đã tích</p>
@@ -262,6 +265,9 @@ export default function PersonalDataForm() {
                         <p className="text-2xl font-semibold text-orange-600">{formData.loyaltyPoints?.usedPoints || 0}</p>
                       </div>
                     </div>
+                    {availablePoints.debt && (
+                      <p data-testid="points-debt-explanation" className="mt-3 max-w-xl text-sm text-red-700">{POINTS_DEBT_EXPLANATION}</p>
+                    )}
                   </div>
                 </div>
                 <button className="flex items-center justify-center gap-2 h-14 px-4 rounded-xl text-[#B5BAC2] hover:bg-gray-50 transition-colors">
