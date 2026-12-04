@@ -50,24 +50,29 @@ export class TravelApiError extends Error {
   readonly code: TravelErrorCode;
   readonly status: number;
   readonly field: string | null;
-  constructor(code: TravelErrorCode, status = 0, message?: string, field: string | null = null) {
+  /** The server's machine code (body.error), for callers that branch on a specific rule. */
+  readonly serverCode: string | null;
+  constructor(code: TravelErrorCode, status = 0, message?: string, field: string | null = null, serverCode: string | null = null) {
     super(message ?? MESSAGES[code]);
     this.name = 'TravelApiError';
     this.code = code;
     this.status = status;
     this.field = field;
+    this.serverCode = serverCode;
   }
 }
 
-async function toError(response: Response): Promise<TravelApiError> {
+async function toError(response: Response, messages: Record<string, string>): Promise<TravelApiError> {
   const code = STATUS_CODES[response.status] ?? (response.status >= 500 ? 'UNAVAILABLE' : 'UNKNOWN');
   try {
     const body: unknown = await response.json();
     if (body && typeof body === 'object') {
       const { error, fields } = body as { error?: unknown; fields?: unknown };
+      const serverCode = typeof error === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(error) ? error : null;
       const field = fields && typeof fields === 'object' && !Array.isArray(fields) ? Object.keys(fields)[0] ?? null : null;
-      if (typeof error === 'string' && SERVER_MESSAGES[error]) return new TravelApiError(code, response.status, SERVER_MESSAGES[error], field);
-      if (field) return new TravelApiError(code, response.status, `Trường "${field}" chưa hợp lệ.`, field);
+      if (serverCode && messages[serverCode]) return new TravelApiError(code, response.status, messages[serverCode], field, serverCode);
+      if (field) return new TravelApiError(code, response.status, `Trường "${field}" chưa hợp lệ.`, field, serverCode);
+      return new TravelApiError(code, response.status, undefined, null, serverCode);
     }
   } catch { /* An empty or non-JSON error body still maps by status. */ }
   return new TravelApiError(code, response.status);
@@ -77,13 +82,16 @@ export interface TravelRequest {
   method?: string;
   token?: string | null;
   json?: unknown;
+  headers?: Record<string, string>;
 }
 
-export function travelRequest(base: string) {
+/** extraMessages adds Vietnamese texts for one API's own server codes. */
+export function travelRequest(base: string, extraMessages: Record<string, string> = {}) {
   const root = `${API_BASE_URL}${base}`;
+  const messages = { ...SERVER_MESSAGES, ...extraMessages };
 
-  async function send(path: string, { method = 'GET', token, json }: TravelRequest = {}): Promise<Response> {
-    const headers: Record<string, string> = {};
+  async function send(path: string, { method = 'GET', token, json, headers: extra }: TravelRequest = {}): Promise<Response> {
+    const headers: Record<string, string> = { ...extra };
     if (token) headers.Authorization = `Bearer ${token}`;
     if (json !== undefined) headers['Content-Type'] = 'application/json';
     try {
@@ -99,7 +107,7 @@ export function travelRequest(base: string) {
   }
 
   async function parse<T>(response: Response, valid: (data: unknown) => boolean): Promise<T> {
-    if (!response.ok) throw await toError(response);
+    if (!response.ok) throw await toError(response, messages);
     let data: unknown;
     try { data = await response.json(); } catch { throw new TravelApiError('INVALID_RESPONSE', response.status); }
     if (!valid(data)) throw new TravelApiError('INVALID_RESPONSE', response.status);
@@ -111,6 +119,11 @@ export function travelRequest(base: string) {
     read: async <T>(path: string, valid: (data: unknown) => boolean) => parse<T>(await send(path), valid),
     call: async <T>(path: string, options: TravelRequest, valid: (data: unknown) => boolean) =>
       parse<T>(await send(path, options), valid),
+    /** For 204 responses such as DELETE. */
+    callEmpty: async (path: string, options: TravelRequest): Promise<void> => {
+      const response = await send(path, options);
+      if (!response.ok) throw await toError(response, messages);
+    },
   };
 }
 
