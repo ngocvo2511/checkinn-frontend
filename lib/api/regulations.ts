@@ -56,6 +56,10 @@ export interface RegulationSnapshot {
   snapshotData: string;
 }
 
+export interface ReviewReward {
+  points: number;
+}
+
 const buildHeaders = (token?: string) => {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -74,6 +78,14 @@ export const regulationsApi = {
 
     const data:unknown=await readJson(response);
     if(!Array.isArray(data) || !data.every(isRegulation))throw new RegulationApiError(null);
+    return data;
+  },
+
+  getReviewReward: async (): Promise<ReviewReward> => {
+    const response = await request('/api/regulations/typed/review-reward', {});
+
+    const data:unknown=await readJson(response);
+    if(!isReviewReward(data))throw new RegulationApiError(null);
     return data;
   },
 
@@ -128,6 +140,11 @@ function isRegulation(value:unknown):value is Regulation {
   return typeof row.regulationKey==='string' && row.regulationKey.length>0 && typeof row.name==='string'
     && typeof row.value==='string' && typeof row.active==='boolean' && Number.isInteger(row.version) && row.version>0
     && (row.description==null || typeof row.description==='string');
+}
+function isReviewReward(value:unknown):value is ReviewReward {
+  if(!value || typeof value!=='object')return false;
+  const points=(value as ReviewReward).points;
+  return Number.isSafeInteger(points) && points>=0;
 }
 function isSnapshot(value:unknown):value is RegulationSnapshot {
   if(!value || typeof value!=='object')return false;
