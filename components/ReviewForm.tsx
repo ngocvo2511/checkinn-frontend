@@ -2,6 +2,8 @@
 
 import { ReactNode, useEffect, useState } from 'react';
 import { reviewApi, ReviewRatings } from '@/lib/api/reviews';
+import { regulationsApi } from '@/lib/api/regulations';
+import { loadReviewRewardHint } from '@/lib/review-reward';
 import { BadgeDollarSign, BedDouble, Brush, CheckCircle, MapPin, Sparkles, Users } from 'lucide-react';
 
 interface ReviewFormProps {
@@ -48,6 +50,17 @@ export default function ReviewForm({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [rewardHint, setRewardHint] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    loadReviewRewardHint(regulationsApi.getReviewReward).then(hint => {
+      if (active) setRewardHint(hint);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Tính điểm trung bình tự động
   useEffect(() => {
@@ -176,6 +189,12 @@ export default function ReviewForm({
             ✓ Cảm ơn bạn! Đánh giá của bạn đã được gửi thành công.
           </p>
         </div>
+      )}
+
+      {rewardHint && (
+        <p data-testid="review-reward-hint" className="mb-4 rounded-lg bg-amber-50 border border-amber-200 px-4 py-2 text-sm text-amber-800">
+          {rewardHint}
+        </p>
       )}
 
       {error && (
