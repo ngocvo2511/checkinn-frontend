@@ -4,6 +4,8 @@ import { ApiRequestError } from './api/request-error.ts';
 export interface ChatEntry { role: 'user' | 'assistant'; text: string; view?: AgentConversation }
 export interface ChatState { conversation: AgentConversation | null; history: ChatEntry[]; busy: boolean; error: string; needsReload: boolean; denied: boolean; expired: boolean }
 type Transport = typeof agentRequest;
+/** User-visible history line for a confirmation action (Vietnamese UI copy). */
+const confirmationLabel = (type: string) => type==='STAY_DATES' ? 'Xác nhận ngày lưu trú' : type==='DESTINATION' ? 'Xác nhận điểm đến' : 'Xác nhận số khách và số phòng';
 export const agentErrorMessage = (error: ApiRequestError) => {
   if (error.code === 'SELECTION_NOT_ADMITTED') return 'Lựa chọn đã hết hạn hoặc không còn hợp lệ. Hãy tìm lại và chọn khách sạn, yêu cầu danh sách phòng mới rồi chọn lại. Hiệu lực 30 giây tính từ lần tra cứu gốc.';
   if (error.code === 'CONFIRMATION_NOT_ADMITTED') return 'Thông tin cần xác nhận đã thay đổi. Hãy xem trạng thái mới.';
@@ -53,10 +55,10 @@ export class AgentSession {
     if (this.state.busy && command.kind!=='messages') return false;
     // Reference and confirmation must belong to the CURRENT backend projection.
     if (command.kind==='selections' && !view.results.some(c=>c.reference===command.reference)) return false;
-    if (command.kind==='confirmations' && JSON.stringify(command.pending)!==JSON.stringify(view.pendingConfirmation)) return false;
+    if (command.kind==='confirmations' && ![view.pendingConfirmation,...(view.pendingProposals ?? [])].some(p=>p!==null && JSON.stringify(command.pending)===JSON.stringify(p))) return false;
     if (command.kind==='messages' && (!command.message.trim() || new TextEncoder().encode(command.message).length>4096)) return false;
     const n=++this.sequence;
-    this.set({busy:true,error:'',history:[...this.state.history,{role:'user',text:command.kind==='messages' ? command.message : command.kind==='selections' ? 'Chọn kết quả này' : 'Xác nhận số khách và số phòng'}]});
+    this.set({busy:true,error:'',history:[...this.state.history,{role:'user',text:command.kind==='messages' ? command.message : command.kind==='selections' ? 'Chọn kết quả này' : confirmationLabel(command.pending.confirmationType)}]});
     try { const result=await this.transport(this.token,view.conversationId,view.revision,command); if(this.current(n) && !this.accept(result,true)) this.set({needsReload:true,error:'Phản hồi cũ đã được bỏ qua. Hãy tải lại trạng thái.'}); }
     catch(error) { if(this.current(n)) await this.failure(error,n,true); }
     finally { if(this.current(n)) this.set({busy:false}); }
