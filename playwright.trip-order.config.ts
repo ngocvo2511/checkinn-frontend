@@ -4,7 +4,6 @@ export default defineConfig({
   testDir: './tests/browser',
   testMatch: 'trip-order.spec.ts',
   workers: 1,
-  retries: 1,
   timeout: 120000,
   expect: { timeout: 15000 },
   outputDir: 'test-results/trip-order',

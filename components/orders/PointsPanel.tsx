@@ -8,10 +8,11 @@ import type { OrderDetail } from '@/types/order';
 import { inputClass, primaryButton, secondaryButton } from '@/components/travel/TravelShell';
 
 /** The quote is a preview only: reserving points is done by the server when the guest applies them. */
-export default function PointsPanel({ order, userId, busy, onApply, onRemove }: {
+export default function PointsPanel({ order, userId, busy, canApply, onApply, onRemove }: {
   order: OrderDetail;
   userId: string;
   busy: boolean;
+  canApply: boolean;
   onApply: (points: number) => void;
   onRemove: () => void;
 }) {
@@ -27,7 +28,7 @@ export default function PointsPanel({ order, userId, busy, onApply, onRemove }: 
       .then(data => { if (current) setAvailable(Math.max(0, Math.trunc(data.availablePoints))); })
       .catch(() => { if (current) setFailed(true); });
     return () => { current = false; };
-  }, [userId]);
+  }, [userId, order.points?.points, order.points?.state]);
 
   if (applied) {
     return (
@@ -36,6 +37,9 @@ export default function PointsPanel({ order, userId, busy, onApply, onRemove }: 
         <button type="button" className={`${secondaryButton} mt-3`} disabled={busy} onClick={onRemove}>Bỏ dùng điểm</button>
       </section>
     );
+  }
+  if (!canApply) {
+    return <p className="rounded-2xl border border-[#DDDFE3] bg-white p-4 text-sm text-[#656F81]">Bạn có thể dùng điểm sau khi tất cả dịch vụ đã được giữ chỗ.</p>;
   }
   if (failed) return <p role="alert" className="text-sm text-[#B42318]">Không tải được thông tin điểm. Bạn vẫn có thể thanh toán không dùng điểm.</p>;
   if (available === null) return <p className="text-sm text-[#656F81]">Đang tải thông tin điểm…</p>;

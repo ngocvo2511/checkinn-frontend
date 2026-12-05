@@ -6,6 +6,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { ArrowLeft, CalendarDays, Plus, ShoppingCart } from 'lucide-react';
 import { tripApi } from '@/lib/api/trips';
 import { orderApi, newIdempotencyKey } from '@/lib/api/orders';
+import { userApi } from '@/lib/api/users';
 import { TravelApiError } from '@/lib/api/travel-request';
 import { checkoutItemIds, createCheckoutAttempt, isCheckoutEligible, isSellableItem, moveId } from '@/lib/trips/flow';
 import type { OrderContact } from '@/types/order';
@@ -30,6 +31,8 @@ function TripBuilder({ session, tripId }: { session: Session; tripId: string }) 
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [checkingOut, setCheckingOut] = useState(false);
+  // Held here so it survives the form closing and reopening; a resubmit with the same input then reuses its key.
+  const [contact, setContact] = useState<OrderContact>({ fullName: session.fullName, email: session.email, phone: '' });
   const attempt = useRef(createCheckoutAttempt(newIdempotencyKey));
 
   const reload = useCallback(async () => {
@@ -47,6 +50,14 @@ function TripBuilder({ session, tripId }: { session: Session; tripId: string }) 
   }, [token, tripId]);
 
   useEffect(() => { void reload(); }, [reload]);
+
+  useEffect(() => {
+    let current = true;
+    userApi.getOwnProfile(token).then(profile => {
+      if (current && profile.phone) setContact(c => (c.phone ? c : { ...c, phone: profile.phone!.replace(/[\s.-]/g, '') }));
+    }).catch(() => { /* Prefill is a convenience; the guest can type the number. */ });
+    return () => { current = false; };
+  }, [token]);
 
   async function mutate(action: () => Promise<unknown>) {
     setBusy(true);
@@ -133,7 +144,7 @@ function TripBuilder({ session, tripId }: { session: Session; tripId: string }) 
 
       <div className="sticky bottom-0 mt-6 space-y-3 border-t border-[#DDDFE3] bg-[#F7F8FA] py-4">
         {checkingOut ? (
-          <CheckoutPanel token={token} fullName={session.fullName} email={session.email} count={chosen.length} busy={busy} error={checkoutError}
+          <CheckoutPanel contact={contact} onChange={setContact} count={chosen.length} busy={busy} error={checkoutError}
             onSubmit={checkout} onCancel={() => { setCheckingOut(false); setCheckoutError(null); }} />
         ) : (
           <>

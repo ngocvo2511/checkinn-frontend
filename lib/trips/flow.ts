@@ -120,13 +120,31 @@ export function awaitingServerExpiry(order: Pick<OrderDetail, 'state' | 'expires
   return canCancelBeforePayment(order.state) && remainingMs(order.expiresAt, now) === 0;
 }
 
-/** The payment URL comes from the API, but only a web URL may be navigated to. */
+/** The payment URL comes from the API, but only an https URL may be navigated to. */
 export function safePaymentUrl(value: string): string | null {
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' || url.protocol === 'http:' ? url.toString() : null;
+    return url.protocol === 'https:' ? url.toString() : null;
   } catch { return null; }
 }
 
 export const vietnamDate = (iso: string): string =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(iso));
+
+/** Delay before the next order read, or null when nothing more is expected to change without user action. */
+export function nextPollDelay(order: Pick<OrderDetail, 'state' | 'legs' | 'expiresAt'>, now: number, intervalMs = 2000): number | null {
+  if (shouldPollOrder(order) || awaitingServerExpiry(order, now)) return intervalMs;
+  const left = canCancelBeforePayment(order.state) ? remainingMs(order.expiresAt, now) : null;
+  return left !== null && left > 0 ? left + 1000 : null;
+}
+
+export type PollFailure = 'LOGIN' | 'RETRY' | 'STOP';
+
+export function pollFailure(code: string): PollFailure {
+  if (code === 'UNAUTHORIZED' || code === 'FORBIDDEN') return 'LOGIN';
+  if (code === 'NETWORK' || code === 'TIMEOUT' || code === 'UNAVAILABLE') return 'RETRY';
+  return 'STOP';
+}
+
+export const isLatePayment = (outcome: string, orderState: string): boolean =>
+  outcome === 'SUCCEEDED' && ['EXPIRED', 'CANCELLED', 'REFUNDED'].includes(orderState);

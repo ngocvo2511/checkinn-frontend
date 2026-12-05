@@ -256,6 +256,7 @@ for (const [label, viewport] of VIEWPORTS) {
       await page.getByLabel(/Chọn Khách sạn Mây/).check();
       const submit = async () => {
         await page.getByRole('button', { name: 'Đặt gói chuyến đi' }).click();
+        await expect(page.getByLabel('Số điện thoại')).toHaveValue('0900000000');
         await page.getByRole('button', { name: 'Giữ chỗ và thanh toán' }).click();
       };
       await submit();
@@ -326,6 +327,20 @@ for (const [label, viewport] of VIEWPORTS) {
       await page.screenshot({ path: `test-results/trip-order/expired-${viewport.width}.png`, fullPage: true });
     });
 
+    test('an order whose deadline passes while idle is re-read and then offers no actions', async ({ page }) => {
+      const state = await setup(page, viewport, {});
+      const failedTour = leg('l3', 'TOUR', { state: 'HOLD_FAILED', failureCode: 'CONFLICT', allocation: null });
+      const soon = new Date(Date.now() + 4000).toISOString();
+      let reads = 0;
+      state.orderGet = () => (++reads < 3 || Date.now() < Date.parse(soon) + 500
+        ? order('NEEDS_REPLACEMENT', [leg('l1', 'HOTEL'), failedTour], { expiresAt: soon })
+        : order('EXPIRED', [leg('l1', 'HOTEL', { state: 'RELEASED' }), { ...failedTour, state: 'RELEASED' }], { expiresAt: soon }));
+      await page.goto('/orders/o1/checkout');
+      await expect(page.getByTestId('order-state')).toHaveAttribute('data-state', 'NEEDS_REPLACEMENT');
+      await expect(page.getByRole('button', { name: 'Bỏ dịch vụ này' })).toBeDisabled({ timeout: 20000 });
+      await expect(page.getByTestId('order-state')).toHaveAttribute('data-state', 'EXPIRED', { timeout: 20000 });
+    });
+
     test('cancel before payment asks for confirmation and shows the cancelled order', async ({ page }) => {
       const state = await setup(page, viewport, {});
       state.orderGet = () => order('AWAITING_PAYMENT', [leg('l1', 'HOTEL')]);
@@ -336,6 +351,16 @@ for (const [label, viewport] of VIEWPORTS) {
       await page.getByRole('button', { name: 'Xác nhận hủy' }).click();
       await expect(page.getByTestId('order-state')).toContainText('Đơn đã được hủy');
       await expect(page.getByRole('button', { name: 'Thanh toán qua VNPay' })).toHaveCount(0);
+    });
+
+    test('a payment that arrives after the order expired is described as a late payment', async ({ page }) => {
+      await setup(page, viewport, {});
+      let forwarded = '';
+      await page.route('**/api/orders/payments/vnpay/return**', route => { forwarded = new URL(route.request().url()).search; return route.fulfill({ headers: cors, json: { orderId: 'o1', paymentId: 'pay1', outcome: 'SUCCEEDED', orderState: 'EXPIRED' } }); }, { times: 1 });
+      await page.goto('/orders/payment/return?vnp_ResponseCode=00&vnp_OrderInfo=a%20b+c&vnp_SecureHash=sig');
+      await expect(page.getByText('Đã nhận thanh toán sau hạn giữ chỗ')).toBeVisible();
+      await expect(page.getByText(/hoàn lại toàn bộ/)).toBeVisible();
+      expect(forwarded).toBe('?vnp_ResponseCode=00&vnp_OrderInfo=a%20b+c&vnp_SecureHash=sig');
     });
 
     test('the payment return page forwards the VNPay query and links to the order', async ({ page }) => {

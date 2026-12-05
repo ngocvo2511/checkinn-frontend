@@ -44,8 +44,8 @@ export default function LegCard({ order, leg, busy, onReplace, onDrop }: {
   order: OrderDetail;
   leg: OrderLeg;
   busy: boolean;
-  onReplace: (legId: string, replacement: LegReplacement) => Promise<void>;
-  onDrop: (legId: string) => Promise<void>;
+  onReplace: (legId: string, replacement: LegReplacement) => Promise<boolean>;
+  onDrop: (legId: string) => Promise<boolean>;
 }) {
   const { icon: Icon, title, detail } = describe(leg);
   const [replacing, setReplacing] = useState(false);
@@ -53,7 +53,7 @@ export default function LegCard({ order, leg, busy, onReplace, onDrop }: {
   const failed = leg.state === 'HOLD_FAILED' && order.state === 'NEEDS_REPLACEMENT';
   const block = failed ? dropBlock(order, leg) : null;
   const replaceable = canReplace(order, leg);
-  const submit = async (replacement: LegReplacement) => { await onReplace(leg.id, replacement); setReplacing(false); };
+  const submit = async (replacement: LegReplacement) => { if (await onReplace(leg.id, replacement)) setReplacing(false); };
   const date = defaultDate(leg);
 
   return (
@@ -80,7 +80,7 @@ export default function LegCard({ order, leg, busy, onReplace, onDrop }: {
           <div className="flex flex-wrap gap-2">
             <button type="button" className={secondaryButton} disabled={busy || !replaceable} onClick={() => setReplacing(open => !open)}>Chọn dịch vụ thay thế</button>
             {!leg.required && (
-              <button type="button" className={secondaryButton} disabled={busy || block !== null} onClick={() => onDrop(leg.id)}>Bỏ dịch vụ này</button>
+              <button type="button" className={secondaryButton} disabled={busy || block !== null} onClick={() => void onDrop(leg.id)}>Bỏ dịch vụ này</button>
             )}
           </div>
           <p className="text-xs text-[#656F81]">Còn {order.replacementsRemaining} lần thay thế.</p>

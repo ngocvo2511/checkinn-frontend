@@ -7,8 +7,9 @@ import { ArrowLeft } from 'lucide-react';
 import { orderApi } from '@/lib/api/orders';
 import { formatVnd, TravelApiError } from '@/lib/api/travel-request';
 import {
-  awaitingServerExpiry, canCancelBeforePayment, currentLegs, safePaymentUrl, shouldPollOrder,
+  canCancelBeforePayment, currentLegs, nextPollDelay, pollFailure, safePaymentUrl,
 } from '@/lib/trips/flow';
+import { loginHref } from '@/lib/community/login';
 import type { LegReplacement, OrderDetail, OrderState } from '@/types/order';
 import RequireLogin from '@/components/trips/RequireLogin';
 import Countdown, { useNow } from '@/components/orders/Countdown';
@@ -18,6 +19,7 @@ import { ErrorNote, StateMessage, card, errorText, primaryButton, secondaryButto
 
 const POLL_MS = 2000;
 const RETRY_MS = 5000;
+const RELOAD_HINT = 'Không đọc được dữ liệu đơn.';
 
 const STATE_NOTICE: Partial<Record<OrderState, { title: string; detail: string; tone: string }>> = {
   HOLDING: { title: 'Đang giữ chỗ các dịch vụ', detail: 'Hệ thống đang giữ chỗ với từng nhà cung cấp. Vui lòng chờ trong giây lát.', tone: 'bg-[#F1F5FF] text-[#0B2E68]' },
@@ -43,6 +45,8 @@ function Checkout({ token, userId, orderId }: { token: string; userId: string; o
   const [busy, setBusy] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [poll, setPoll] = useState(0);
+  const [needsLogin, setNeedsLogin] = useState(false);
+  const [fatal, setFatal] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -53,10 +57,14 @@ function Checkout({ token, userId, orderId }: { token: string; userId: string; o
         if (!active) return;
         setOrder(fresh);
         setLoadError(null);
-        if (shouldPollOrder(fresh) || awaitingServerExpiry(fresh, Date.now())) timer = setTimeout(tick, POLL_MS);
+        const delay = nextPollDelay(fresh, Date.now(), POLL_MS);
+        if (delay !== null) timer = setTimeout(tick, delay);
       } catch (e) {
         if (!active) return;
         if (e instanceof TravelApiError && e.code === 'NOT_FOUND') { setMissing(true); return; }
+        const action = e instanceof TravelApiError ? pollFailure(e.code) : 'RETRY';
+        if (action === 'LOGIN') { setNeedsLogin(true); return; }
+        if (action === 'STOP') { setFatal(errorText(e) || RELOAD_HINT); return; }
         setLoadError(errorText(e));
         timer = setTimeout(tick, RETRY_MS);
       }
@@ -65,15 +73,17 @@ function Checkout({ token, userId, orderId }: { token: string; userId: string; o
     return () => { active = false; clearTimeout(timer); };
   }, [token, orderId, poll]);
 
-  const act = useCallback(async (run: () => Promise<OrderDetail>) => {
+  const act = useCallback(async (run: () => Promise<OrderDetail>): Promise<boolean> => {
     setBusy(true);
     setActionError(null);
     try {
       setOrder(await run());
       setPoll(p => p + 1);
+      return true;
     } catch (e) {
       setActionError(errorText(e));
       setPoll(p => p + 1);
+      return false;
     } finally { setBusy(false); }
   }, []);
 
@@ -92,6 +102,14 @@ function Checkout({ token, userId, orderId }: { token: string; userId: string; o
     }
   }
 
+  if (needsLogin) {
+    return <StateMessage title="Phiên đăng nhập đã hết hạn" detail="Hãy đăng nhập lại để tiếp tục theo dõi đơn."
+      action={<Link href={loginHref(`/orders/${orderId}/checkout`)} className={primaryButton}>Đăng nhập</Link>} />;
+  }
+  if (fatal) {
+    return <StateMessage title="Không tải được đơn" detail={fatal}
+      action={<button type="button" className={primaryButton} onClick={() => { setFatal(null); setPoll(p => p + 1); }}>Tải lại</button>} />;
+  }
   if (missing) {
     return <StateMessage title="Không tìm thấy đơn" detail="Đơn không tồn tại hoặc không thuộc về bạn." action={<Link href="/trips" className={secondaryButton}>Chuyến đi của tôi</Link>} />;
   }
@@ -125,7 +143,7 @@ function Checkout({ token, userId, orderId }: { token: string; userId: string; o
 
       <ul className="mt-4 space-y-3" aria-label="Dịch vụ trong đơn">
         {legs.map(leg => (
-          <LegCard key={leg.id} order={order} leg={leg} busy={busy}
+          <LegCard key={leg.id} order={order} leg={leg} busy={busy || expired}
             onReplace={(legId, replacement: LegReplacement) => act(() => orderApi.replaceLeg(token, order.id, legId, replacement))}
             onDrop={legId => act(() => orderApi.dropLeg(token, order.id, legId))} />
         ))}
@@ -133,7 +151,7 @@ function Checkout({ token, userId, orderId }: { token: string; userId: string; o
 
       {(order.state === 'AWAITING_PAYMENT' || order.state === 'NEEDS_REPLACEMENT') && order.grossAmount > 0 && (
         <div className="mt-4">
-          <PointsPanel order={order} userId={userId} busy={busy}
+          <PointsPanel order={order} userId={userId} busy={busy || expired} canApply={order.state === 'AWAITING_PAYMENT'}
             onApply={points => act(() => orderApi.applyPoints(token, order.id, points))}
             onRemove={() => act(() => orderApi.removePoints(token, order.id))} />
         </div>

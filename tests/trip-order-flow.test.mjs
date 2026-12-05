@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   addDays, awaitingServerExpiry, canCancelBeforePayment, canReplace, checkoutItemIds, createCheckoutAttempt, currentLegs, datesBetween,
-  defaultRequired, dropBlock, formatCountdown, moveId, remainingMs, safePaymentUrl, shouldPollOrder,
+  defaultRequired, dropBlock, formatCountdown, isLatePayment, moveId, nextPollDelay, pollFailure, remainingMs, safePaymentUrl, shouldPollOrder,
 } from '../lib/trips/flow.ts';
 
 const leg = (overrides = {}) => ({ id: 'l1', type: 'HOTEL', state: 'HELD', required: true, replacedByLegId: null, pendingAction: null, ...overrides });
@@ -102,5 +102,32 @@ test('polling continues past the deadline until the server expires the order', (
 test('only web URLs are accepted as a payment redirect', () => {
   assert.equal(safePaymentUrl('https://sandbox.vnpayment.vn/pay?x=1'), 'https://sandbox.vnpayment.vn/pay?x=1');
   assert.equal(safePaymentUrl('javascript:alert(1)'), null);
+  assert.equal(safePaymentUrl('http://sandbox.vnpayment.vn/pay'), null);
   assert.equal(safePaymentUrl('not a url'), null);
+});
+
+test('an idle pre-payment order is re-read once its deadline has passed', () => {
+  const now = Date.parse('2027-01-01T00:00:00Z');
+  const idle = (state, expiresAt) => ({ state, legs: [leg()], expiresAt });
+  assert.equal(nextPollDelay(idle('AWAITING_PAYMENT', '2027-01-01T00:00:10Z'), now), 11_000);
+  assert.equal(nextPollDelay(idle('NEEDS_REPLACEMENT', '2027-01-01T00:05:00Z'), now), 301_000);
+  assert.equal(nextPollDelay(idle('AWAITING_PAYMENT', '2026-12-31T23:59:00Z'), now), 2000);
+  assert.equal(nextPollDelay(idle('HOLDING', '2027-01-01T00:05:00Z'), now), 2000);
+  assert.equal(nextPollDelay(idle('CONFIRMED', null), now), null);
+  assert.equal(nextPollDelay(idle('EXPIRED', '2027-01-01T00:05:00Z'), now), null);
+});
+
+test('poll failures: auth stops for login, transient retries, anything else stops', () => {
+  assert.equal(pollFailure('UNAUTHORIZED'), 'LOGIN');
+  assert.equal(pollFailure('FORBIDDEN'), 'LOGIN');
+  for (const code of ['NETWORK', 'TIMEOUT', 'UNAVAILABLE']) assert.equal(pollFailure(code), 'RETRY');
+  assert.equal(pollFailure('INVALID_RESPONSE'), 'STOP');
+});
+
+test('a success on an order that is already expired, cancelled or refunded is a late payment', () => {
+  assert.equal(isLatePayment('SUCCEEDED', 'EXPIRED'), true);
+  assert.equal(isLatePayment('SUCCEEDED', 'CANCELLED'), true);
+  assert.equal(isLatePayment('SUCCEEDED', 'REFUNDED'), true);
+  assert.equal(isLatePayment('SUCCEEDED', 'PAID'), false);
+  assert.equal(isLatePayment('FAILED', 'EXPIRED'), false);
 });

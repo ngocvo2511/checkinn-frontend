@@ -1,7 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { userApi } from '@/lib/api/users';
+import { useState } from 'react';
 import type { OrderContact } from '@/types/order';
 import { ErrorNote, inputClass, primaryButton, secondaryButton } from '@/components/travel/TravelShell';
 
@@ -16,29 +15,19 @@ export function contactErrors(contact: OrderContact): Partial<Record<keyof Order
   return errors;
 }
 
-export default function CheckoutPanel({ token, fullName, email, count, busy, error, onSubmit, onCancel }: {
-  token: string;
-  fullName: string;
-  email: string;
+export default function CheckoutPanel({ contact, onChange, count, busy, error, onSubmit, onCancel }: {
+  contact: OrderContact;
+  onChange: (contact: OrderContact) => void;
   count: number;
   busy: boolean;
   error: string | null;
   onSubmit: (contact: OrderContact) => void;
   onCancel: () => void;
 }) {
-  const [contact, setContact] = useState<OrderContact>({ fullName, email, phone: '' });
   const [touched, setTouched] = useState(false);
 
-  useEffect(() => {
-    let current = true;
-    userApi.getOwnProfile(token).then(profile => {
-      if (current && profile.phone) setContact(c => (c.phone ? c : { ...c, phone: profile.phone!.replace(/[\s.-]/g, '') }));
-    }).catch(() => { /* Prefill is a convenience; the guest can type the number. */ });
-    return () => { current = false; };
-  }, [token]);
-
   const errors = contactErrors(contact);
-  const set = (key: keyof OrderContact) => (e: React.ChangeEvent<HTMLInputElement>) => setContact(c => ({ ...c, [key]: e.target.value }));
+  const set = (key: keyof OrderContact) => (e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...contact, [key]: e.target.value });
   const field = (key: keyof OrderContact, text: string, type = 'text') => (
     <div>
       <label htmlFor={`contact-${key}`} className="mb-1 block text-sm font-medium">{text}</label>

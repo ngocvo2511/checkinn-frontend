@@ -1,9 +1,10 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { orderApi } from '@/lib/api/orders';
+import { isLatePayment } from '@/lib/trips/flow';
 import type { VnPayReturnResult } from '@/types/order';
 import TravelShell, { StateMessage, errorText, primaryButton, secondaryButton } from '@/components/travel/TravelShell';
 
@@ -13,10 +14,14 @@ const OUTCOME: Record<VnPayReturnResult['outcome'], { title: string; detail: str
   REVIEW_REQUIRED: { title: 'Thanh toán cần được kiểm tra', detail: 'Chúng tôi đang đối soát giao dịch này. Vui lòng không thanh toán lại và liên hệ hỗ trợ nếu cần.' },
 };
 
+// VNPay signs the exact query string, so it is forwarded as the browser has it rather than re-encoded by useSearchParams.
+const subscribeNever = () => () => {};
+
 type Result = { key: string; data: VnPayReturnResult | null; error: string | null };
 
 function PaymentReturn() {
-  const query = useSearchParams().toString();
+  useSearchParams();
+  const query = useSyncExternalStore(subscribeNever, () => window.location.search, () => null);
   const [result, setResult] = useState<Result | null>(null);
 
   useEffect(() => {
@@ -29,6 +34,7 @@ function PaymentReturn() {
     return () => { active = false; };
   }, [query]);
 
+  if (query === null) return null;
   if (!query) {
     return <StateMessage title="Không có kết quả thanh toán" detail="Trang này chỉ hiển thị sau khi bạn quay về từ VNPay." action={<Link href="/trips" className={secondaryButton}>Chuyến đi của tôi</Link>} />;
   }
@@ -37,7 +43,9 @@ function PaymentReturn() {
     return <StateMessage title="Chưa xác minh được kết quả thanh toán" detail={`${result.error} Vui lòng kiểm tra lại đơn trước khi thanh toán lại.`}
       action={<Link href="/trips" className={secondaryButton}>Chuyến đi của tôi</Link>} />;
   }
-  const text = OUTCOME[result.data.outcome];
+  const text = isLatePayment(result.data.outcome, result.data.orderState)
+    ? { title: 'Đã nhận thanh toán sau hạn giữ chỗ', detail: 'Bạn đã thanh toán sau khi hết thời gian giữ chỗ nên đơn không được xác nhận. Số tiền sẽ được hoàn lại toàn bộ.' }
+    : OUTCOME[result.data.outcome];
   return <StateMessage title={text.title} detail={text.detail}
     action={<Link href={`/orders/${encodeURIComponent(result.data.orderId)}/checkout`} className={primaryButton}>Xem đơn</Link>} />;
 }
