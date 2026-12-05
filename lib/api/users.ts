@@ -33,7 +33,16 @@ export interface PagedResponse<T> {
 
 export type UserPageResponse = PagedResponse<UserResponse>;
 
+export interface OwnProfile { fullName?: string; email?: string; phone?: string }
+
 export const userApi = {
+  /** The signed-in user's own profile (the token identifies the account). */
+  getOwnProfile: async (token: string): Promise<OwnProfile> => {
+    const response = await bookingFetch(`${API_BASE_URL}/api/user/profile`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!response.ok) throw new Error(`Error: ${response.status}`);
+    return await response.json();
+  },
+
   // Get users list page
   getUsers: async (token: string, page = 0, size = 10): Promise<UserPageResponse> => {
     try {
