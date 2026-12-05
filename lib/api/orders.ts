@@ -34,7 +34,7 @@ export const ORDER_MESSAGES: Record<string, string> = {
   ORDER_NOT_CANCELLABLE: 'Đơn không thể hủy ở trạng thái hiện tại.',
   LEG_NOT_CANCELLABLE: 'Dịch vụ này không thể hủy nữa.',
   REFUND_QUOTE_CHANGED: 'Số tiền hoàn đã thay đổi. Hãy xem lại số tiền hoàn trước khi hủy.',
-  REFUND_ALREADY_DECIDED: 'Yêu cầu hoàn tiền này đã được xử lý với kết quả khác.',
+  REFUND_ALREADY_DECIDED: 'Yêu cầu đã được xử lý bởi người khác.',
   INVALID_CALLBACK: 'Kết quả thanh toán không hợp lệ.',
   PAYMENT_NOT_FOUND: 'Không tìm thấy lượt thanh toán.',
 };

@@ -14,6 +14,8 @@ const communityItems: AdminMenuItem[] = COMMUNITY_ENABLED
 export const adminMenuItems: AdminMenuItem[] = [
   ...communityItems,
   {label:'Duyệt xe khách & tour',href:'/admin/travel-approvals',iconPath:'M4 6H20V16H18A2 2 0 0 1 14 16H10A2 2 0 0 1 6 16H4V6ZM6 8V11H18V8H6Z'},
+  {label:'Hoàn tiền đơn chuyến đi',href:'/admin/order-refunds',iconPath:'M12 4V1L8 5L12 9V6A6 6 0 1 1 6 12H4A8 8 0 1 0 12 4Z'},
+  {label:'Đơn cần xử lý',href:'/admin/order-attention',iconPath:'M12 2L1 21H23L12 2ZM11 10H13V15H11V10ZM11 17H13V19H11V17Z'},
   {label:'Xác minh số phòng',href:'/admin/inventory-reviews',iconPath:'M4 4H20V20H4V4ZM8 8H16V10H8V8Z'},
   {label:'Catalog tiện nghi',href:'/admin/amenities',iconPath:'M4 4H20V20H4V4ZM8 8H16V10H8V8Z'},
   {

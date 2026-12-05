@@ -8,7 +8,7 @@ import type { LegReplacement, LegState, OrderDetail, OrderLeg } from '@/types/or
 import { BusSelectionForm, HotelSelectionForm, TourSelectionForm } from '@/components/trips/SelectionForms';
 import { formatDate, formatTime, secondaryButton } from '@/components/travel/TravelShell';
 
-const STATE_LABEL: Record<LegState, [string, string]> = {
+export const STATE_LABEL: Record<LegState, [string, string]> = {
   PENDING: ['Đang giữ chỗ…', 'bg-[#F1F5FF] text-[#0B2E68]'],
   HELD: ['Đã giữ chỗ', 'bg-[#E7F6EC] text-[#1E7B3A]'],
   HOLD_FAILED: ['Không giữ được chỗ', 'bg-[#FDECEC] text-[#B42318]'],
@@ -19,7 +19,7 @@ const STATE_LABEL: Record<LegState, [string, string]> = {
   CANCELLED: ['Đã hủy', 'bg-[#F1F2F3] text-[#383E48]'],
 };
 
-function describe(leg: OrderLeg): { icon: typeof Bus; title: string; detail: string } {
+export function describeLeg(leg: OrderLeg): { icon: typeof Bus; title: string; detail: string } {
   switch (leg.type) {
     case 'HOTEL': {
       const s = leg.selection;
@@ -47,7 +47,7 @@ export default function LegCard({ order, leg, busy, onReplace, onDrop }: {
   onReplace: (legId: string, replacement: LegReplacement) => Promise<boolean>;
   onDrop: (legId: string) => Promise<boolean>;
 }) {
-  const { icon: Icon, title, detail } = describe(leg);
+  const { icon: Icon, title, detail } = describeLeg(leg);
   const [replacing, setReplacing] = useState(false);
   const [label, tone] = leg.state === 'PENDING' && leg.pendingAction === null ? ['Đang chờ xử lý…', STATE_LABEL.PENDING[1]] : STATE_LABEL[leg.state];
   const failed = leg.state === 'HOLD_FAILED' && order.state === 'NEEDS_REPLACEMENT';

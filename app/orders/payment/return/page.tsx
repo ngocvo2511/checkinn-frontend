@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { orderApi } from '@/lib/api/orders';
 import { isLatePayment } from '@/lib/trips/flow';
+import { orderHrefFor } from '@/lib/orders/detail';
 import type { VnPayReturnResult } from '@/types/order';
 import TravelShell, { StateMessage, errorText, primaryButton, secondaryButton } from '@/components/travel/TravelShell';
 
@@ -47,7 +48,7 @@ function PaymentReturn() {
     ? { title: 'Đã nhận thanh toán sau hạn giữ chỗ', detail: 'Bạn đã thanh toán sau khi hết thời gian giữ chỗ nên đơn không được xác nhận. Số tiền sẽ được hoàn lại toàn bộ.' }
     : OUTCOME[result.data.outcome];
   return <StateMessage title={text.title} detail={text.detail}
-    action={<Link href={`/orders/${encodeURIComponent(result.data.orderId)}/checkout`} className={primaryButton}>Xem đơn</Link>} />;
+    action={<Link href={orderHrefFor(result.data.orderId, result.data.orderState)} className={primaryButton}>Xem đơn</Link>} />;
 }
 
 export default function PaymentReturnPage() {
