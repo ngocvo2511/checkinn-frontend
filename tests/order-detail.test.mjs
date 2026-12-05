@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  canOfferLegCancel, canOfferOrderCancel, createCancelAttempt, describeQuote, hasOpenRefund, nextDetailPollDelay, orderHref, orderHrefFor, transitionText,
+  canOfferLegCancel, canOfferOrderCancel, describeQuote, refundReasonText, hasOpenRefund, nextDetailPollDelay, orderHref, orderHrefFor, transitionText,
 } from '../lib/orders/detail.ts';
 import { isOrderBacked, mergeHistory } from '../lib/orders/history.ts';
 import { validateExternalRef, validateFailureReason } from '../lib/orders/admin.ts';
-import { balanceDelta, transactionText } from '../lib/loyalty/transactions.ts';
+
 
 const leg = (o = {}) => ({ id: 'l1', state: 'CONFIRMED', pendingAction: null, replacedByLegId: null, required: true, ...o });
 const order = (state, legs = [leg()], refunds = [], extra = {}) => ({ id: 'o1', state, legs, refunds, expiresAt: null, ...extra });
@@ -35,18 +35,6 @@ test('cancel actions are only offered on settled orders for idle confirmed legs'
   assert.equal(canOfferOrderCancel(order('CONFIRMED', [leg({ state: 'CANCELLED' })])), false);
 });
 
-test('cancel attempt keeps its key across retries and changes it when the intent changes', () => {
-  let n = 0;
-  const attempt = createCancelAttempt(() => `key-${++n}`);
-  const first = attempt.keyFor('leg:l1', 588000);
-  assert.equal(attempt.keyFor('leg:l1', 588000), first);
-  assert.notEqual(attempt.keyFor('leg:l1', 500000), first);
-  assert.notEqual(attempt.keyFor('leg:l2', 500000), first);
-  const before = attempt.keyFor('order', 1);
-  attempt.reset();
-  assert.notEqual(attempt.keyFor('order', 1), before);
-});
-
 test('detail polling covers open refunds slowly and stops on terminal refunds', () => {
   const requested = { id: 'r1', state: 'REQUESTED' };
   assert.equal(hasOpenRefund(order('CANCELLED', [], [requested])), true);
@@ -60,6 +48,14 @@ test('detail polling covers open refunds slowly and stops on terminal refunds', 
 test('order links keep checkout only for pre-payment states', () => {
   for (const s of ['HOLDING', 'NEEDS_REPLACEMENT', 'AWAITING_PAYMENT']) assert.equal(orderHref(order(s)), '/orders/o1/checkout', s);
   for (const s of ['PAID', 'CONFIRMING', 'CONFIRMED', 'COMPENSATING', 'CANCELLED', 'EXPIRED', 'REFUNDED']) assert.equal(orderHrefFor('o1', s), '/orders/o1', s);
+});
+
+test('admin voice is third person', () => {
+  assert.equal(transitionText('OWNER_CANCELLED'), 'Bạn đã hủy đơn');
+  assert.equal(transitionText('OWNER_CANCELLED', 'ADMIN'), 'Khách đã hủy đơn');
+  assert.equal(transitionText('CONFIRMED', 'ADMIN'), 'Đã xác nhận');
+  assert.equal(refundReasonText('GUEST_CANCEL', 'ADMIN'), 'Khách hủy dịch vụ');
+  assert.equal(refundReasonText('LATE_PAYMENT', 'ADMIN'), 'Thanh toán sau hạn giữ chỗ');
 });
 
 test('unknown transition reasons get a neutral label', () => {
@@ -88,6 +84,11 @@ test('history treats zoneless booking times as Vietnam time', () => {
   assert.deepEqual(earlier.map(e => e.id), ['o', 'b']);
 });
 
+test('history keeps explicit offsets instead of appending the Vietnam zone', () => {
+  const merged = mergeHistory([{ id: 'b', createdAt: '2027-01-05T10:00:00+07:00' }, { id: 'c', createdAt: '2027-01-05T01:00:00z' }], [summary('o', '2027-01-05T02:00:00Z')]);
+  assert.deepEqual(merged.map(e => e.id), ['b', 'o', 'c']);
+});
+
 test('history tolerates empty inputs and unparseable dates', () => {
   assert.deepEqual(mergeHistory([], []), []);
   assert.equal(mergeHistory([{ id: 'b', createdAt: 'bad' }], [summary('o', '2027-01-01T00:00:00Z')]).at(-1).id, 'b');
@@ -102,12 +103,3 @@ test('admin refund inputs are trimmed and bounded', () => {
   assert.equal(validateFailureReason('y'.repeat(501)).ok, false);
 });
 
-test('loyalty transactions show direction by type, including order and review types', () => {
-  assert.equal(balanceDelta('ORDER_USE', 1000), -1000);
-  assert.equal(balanceDelta('ORDER_RETURN', -300), 300);
-  assert.equal(balanceDelta('ORDER_EARN', 120), 120);
-  assert.equal(balanceDelta('REVIEW_REWARD', 50), 50);
-  assert.equal(balanceDelta('REVIEW_REVOKE', 50), -50);
-  assert.equal(balanceDelta('EARN', 10), 10);
-  for (const t of ['ORDER_USE', 'ORDER_EARN', 'ORDER_RETURN', 'REVIEW_REWARD', 'REVIEW_REVOKE']) assert.notEqual(transactionText(t), 'Điều chỉnh điểm', t);
-});

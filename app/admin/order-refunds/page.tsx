@@ -1,14 +1,15 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import Link from 'next/link';
 import AdminOrderFrame from '@/components/orders/AdminOrderFrame';
 import { useAuth } from '@/hooks/useAuth';
+import { usePagedList } from '@/hooks/usePagedList';
 import { orderApi } from '@/lib/api/orders';
-import { formatVnd } from '@/lib/api/travel-request';
+import { formatVnd, TravelApiError } from '@/lib/api/travel-request';
 import { adminOrderHref, MANUAL_REFUND_TEXT, validateExternalRef, validateFailureReason } from '@/lib/orders/admin';
-import { REFUND_REASON_TEXT } from '@/lib/orders/detail';
-import { MANUAL_REFUND_STATES, type AdminRefundItem, type ManualRefundState } from '@/types/order';
+import { refundReasonText } from '@/lib/orders/detail';
+import { MANUAL_REFUND_STATES, type ManualRefundState } from '@/types/order';
 import { ErrorNote, card, errorText, formatDateTime, inputClass, primaryButton, secondaryButton } from '@/components/travel/TravelShell';
 
 function Decision({ onSucceed, onFail }: { onSucceed: (ref: string) => Promise<void>; onFail: (reason: string) => Promise<void> }) {
@@ -47,24 +48,15 @@ export default function OrderRefundsPage() {
   const { user } = useAuth();
   const token = user?.role === 'ADMIN' ? user.token : '';
   const [state, setState] = useState<ManualRefundState>('PENDING');
-  const [items, setItems] = useState<AdminRefundItem[]>([]);
-  const [loaded, setLoaded] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const [refresh, setRefresh] = useState(0);
-
-  useEffect(() => {
-    if (!token) return;
-    let active = true;
-    orderApi.admin.refunds(token, state)
-      .then(page => { if (active) { setItems(page.items); setError(null); } })
-      .catch(e => { if (active) setError(errorText(e)); })
-      .finally(() => { if (active) setLoaded(true); });
-    return () => { active = false; };
-  }, [token, state, refresh]);
+  const load = useCallback((page: number) => orderApi.admin.refunds(token, state, page), [token, state]);
+  const list = usePagedList(token ? load : null);
+  const { items, loaded, hasMore, reset, reload, loadMore, error, setError } = list;
 
   const run = async (work: () => Promise<unknown>) => {
-    try { await work(); setRefresh(n => n + 1); } catch (e) { setError(errorText(e)); }
+    try { await work(); } catch (e) {
+      setError(e instanceof TravelApiError && e.serverCode === 'REFUND_ALREADY_DECIDED' ? 'Yêu cầu đã được xử lý bởi người khác.' : errorText(e));
+    }
+    reload();
   };
 
   return (
@@ -76,7 +68,7 @@ export default function OrderRefundsPage() {
           </div>
           <div className="flex gap-2" role="tablist" aria-label="Trạng thái">
             {MANUAL_REFUND_STATES.map(s => (
-              <button key={s} role="tab" aria-selected={state === s} className={state === s ? primaryButton : secondaryButton} onClick={() => { setLoaded(false); setState(s); }}>{MANUAL_REFUND_TEXT[s]}</button>
+              <button key={s} role="tab" aria-selected={state === s} className={state === s ? primaryButton : secondaryButton} onClick={() => { reset(); setState(s); }}>{MANUAL_REFUND_TEXT[s]}</button>
             ))}
           </div>
           <ErrorNote message={error} />
@@ -88,7 +80,7 @@ export default function OrderRefundsPage() {
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <p className="text-lg font-semibold">{formatVnd(item.amount)}</p>
-                      <p className="text-sm text-[#656F81]">{REFUND_REASON_TEXT[item.reason]} · {item.legId ? 'Một dịch vụ' : 'Toàn đơn'}</p>
+                      <p className="text-sm text-[#656F81]">{refundReasonText(item.reason, 'ADMIN')} · {item.legId ? 'Một dịch vụ' : 'Toàn đơn'}</p>
                       <p className="text-xs text-[#656F81]">
                         Yêu cầu {formatDateTime(item.createdAt)}
                         {item.payment.paidAt ? ` · Khách đã trả ${formatVnd(item.payment.amount)} lúc ${formatDateTime(item.payment.paidAt)}` : ''}
@@ -107,6 +99,7 @@ export default function OrderRefundsPage() {
                 </li>
               ))}
             </ul>
+            {hasMore && <button type="button" className={`${secondaryButton} mt-3`} onClick={loadMore}>Xem thêm</button>}
           </section>
         </div>
     </AdminOrderFrame>

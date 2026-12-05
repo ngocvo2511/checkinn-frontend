@@ -33,7 +33,7 @@ export default function AdminOrderPage() {
           <h1 className="mt-2 text-2xl font-semibold text-[#1F2226]">{order?.title ?? 'Chi tiết đơn'}</h1>
           <div className="mt-3"><ErrorNote message={error} /></div>
           {order?.needsReview && <p className="mt-3 rounded-xl bg-[#FFF4E5] px-3 py-2 text-sm text-[#9A5B00]" role="status">Đơn này đang được đánh dấu cần kiểm tra.</p>}
-          {order && <OrderDetailView order={order} />}
+          {order && <OrderDetailView order={order} voice="ADMIN" />}
         </div>
     </AdminOrderFrame>
   );

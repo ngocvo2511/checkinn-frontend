@@ -1,29 +1,29 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { newIdempotencyKey, orderApi } from '@/lib/api/orders';
+import { useEffect, useState } from 'react';
+import { orderApi } from '@/lib/api/orders';
 import { formatVnd, TravelApiError } from '@/lib/api/travel-request';
-import { createCancelAttempt, describeQuote } from '@/lib/orders/detail';
+import { describeQuote } from '@/lib/orders/detail';
 import type { OrderDetail, RefundQuote } from '@/types/order';
 import { ErrorNote, errorText, primaryButton, secondaryButton } from '@/components/travel/TravelShell';
 
 export type CancelScope = { kind: 'ORDER' } | { kind: 'LEG'; legId: string };
 
 /** Fetches the refund estimate, shows it, and only cancels after the guest confirms the amount they saw. */
-export default function CancelPanel({ token, orderId, scope, onCancelled, onClose, onLogin }: {
+export default function CancelPanel({ token, orderId, scope, onCancelled, onClose, onLogin, onStale }: {
   token: string;
   orderId: string;
   scope: CancelScope;
   onCancelled: (order: OrderDetail) => void;
   onClose: () => void;
   onLogin: () => void;
+  /** The order changed under the guest (or the quote could not be read); the parent should re-read it. */
+  onStale: () => void;
 }) {
   const [quote, setQuote] = useState<RefundQuote | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const attempt = useRef(createCancelAttempt(newIdempotencyKey));
-  const target = scope.kind === 'LEG' ? `leg:${scope.legId}` : 'order';
   const legId = scope.kind === 'LEG' ? scope.legId : null;
 
   useEffect(() => {
@@ -34,9 +34,10 @@ export default function CancelPanel({ token, orderId, scope, onCancelled, onClos
         if (!active) return;
         if (e instanceof TravelApiError && e.code === 'UNAUTHORIZED') { onLogin(); return; }
         setError(errorText(e));
+        onStale();
       });
     return () => { active = false; };
-  }, [token, orderId, legId, onLogin]);
+  }, [token, orderId, legId, onLogin, onStale]);
 
   async function confirm() {
     if (!quote) return;
@@ -46,10 +47,8 @@ export default function CancelPanel({ token, orderId, scope, onCancelled, onClos
     setError(null);
     setNotice(null);
     try {
-      const key = attempt.current.keyFor(target, expected);
       const input = { expectedRefundAmount: expected };
-      const updated = legId ? await orderApi.cancelLeg(token, orderId, legId, input, key) : await orderApi.cancel(token, orderId, input, key);
-      attempt.current.reset();
+      const updated = legId ? await orderApi.cancelLeg(token, orderId, legId, input) : await orderApi.cancel(token, orderId, input);
       onCancelled(updated);
     } catch (e) {
       if (e instanceof TravelApiError && e.code === 'UNAUTHORIZED') { onLogin(); return; }
@@ -57,8 +56,11 @@ export default function CancelPanel({ token, orderId, scope, onCancelled, onClos
         try {
           setQuote(legId ? await orderApi.legRefundQuote(token, orderId, legId) : await orderApi.refundQuote(token, orderId));
           setNotice('Số tiền hoàn đã thay đổi. Hãy xem lại số tiền mới trước khi xác nhận.');
-        } catch (reload) { setError(errorText(reload)); }
-      } else setError(errorText(e));
+        } catch (reload) { setError(errorText(reload)); onStale(); }
+      } else {
+        setError(errorText(e));
+        if (e instanceof TravelApiError && (e.serverCode === 'LEG_NOT_CANCELLABLE' || e.serverCode === 'ORDER_NOT_CANCELLABLE')) onStale();
+      }
     } finally { setBusy(false); }
   }
 

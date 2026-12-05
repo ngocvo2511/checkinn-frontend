@@ -48,6 +48,19 @@ function getRatingColor(value: number) {
   return 'text-red-600';
 }
 
+const ORDER_PAGE_SIZE = 50;
+const ORDER_PAGE_CAP = 10;
+
+async function loadAllOrders(token: string): Promise<OrderSummary[]> {
+  const all: OrderSummary[] = [];
+  for (let page = 0; page < ORDER_PAGE_CAP; page++) {
+    const result = await orderApi.list(token, { page, size: ORDER_PAGE_SIZE });
+    all.push(...result.items);
+    if (result.items.length === 0 || all.length >= result.totalItems) break;
+  }
+  return all;
+}
+
 export default function BookingHistoryPage() {
   const router = useRouter();
   const [user, setUser] = useState<AuthResponse | null>(null);
@@ -145,8 +158,8 @@ export default function BookingHistoryPage() {
     if (!user || !token) return;
     let cancelled = false;
     setOrderError(null);
-    orderApi.list(token, { size: 50 })
-      .then(page => { if (!cancelled) setOrders(page.items); })
+    loadAllOrders(token)
+      .then(all => { if (!cancelled) setOrders(all); })
       .catch(() => { if (!cancelled) setOrderError("Không lấy được các đơn chuyến đi. Vui lòng tải lại trang."); });
     return () => { cancelled = true; };
   }, [user]);

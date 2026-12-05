@@ -1,32 +1,21 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback } from 'react';
 import Link from 'next/link';
 import AdminOrderFrame from '@/components/orders/AdminOrderFrame';
 import { useAuth } from '@/hooks/useAuth';
+import { usePagedList } from '@/hooks/usePagedList';
 import { orderApi } from '@/lib/api/orders';
 import { formatVnd } from '@/lib/api/travel-request';
 import { adminOrderHref, ATTENTION_TEXT } from '@/lib/orders/admin';
 import { ORDER_STATE_TEXT } from '@/lib/orders/detail';
-import type { AdminAttentionOrder } from '@/types/order';
-import { ErrorNote, card, errorText, formatDateTime } from '@/components/travel/TravelShell';
+import { ErrorNote, card, formatDateTime, secondaryButton } from '@/components/travel/TravelShell';
 
 export default function OrderAttentionPage() {
   const { user } = useAuth();
   const token = user?.role === 'ADMIN' ? user.token : '';
-  const [items, setItems] = useState<AdminAttentionOrder[]>([]);
-  const [loaded, setLoaded] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!token) return;
-    let active = true;
-    orderApi.admin.attention(token)
-      .then(page => { if (active) { setItems(page.items); setError(null); } })
-      .catch(e => { if (active) setError(errorText(e)); })
-      .finally(() => { if (active) setLoaded(true); });
-    return () => { active = false; };
-  }, [token]);
+  const load = useCallback((page: number) => orderApi.admin.attention(token, page), [token]);
+  const { items, loaded, hasMore, loadMore, error } = usePagedList(token ? load : null);
 
   return (
     <AdminOrderFrame>
@@ -54,6 +43,7 @@ export default function OrderAttentionPage() {
                 </li>
               ))}
             </ul>
+            {hasMore && <button type="button" className={`${secondaryButton} mt-3`} onClick={loadMore}>Xem thêm</button>}
           </section>
         </div>
     </AdminOrderFrame>

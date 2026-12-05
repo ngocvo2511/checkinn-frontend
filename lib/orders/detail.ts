@@ -33,7 +33,19 @@ export const TRANSITION_TEXT: Record<string, string> = {
   PROVIDER_CANCELLED: 'Nhà cung cấp đã hủy', REFUNDS_COMPLETED: 'Đã hoàn tất hoàn tiền', ADMIN_REVIEW: 'Đang được hỗ trợ kiểm tra',
 };
 
-export const transitionText = (reason: string): string => TRANSITION_TEXT[reason] ?? 'Cập nhật trạng thái';
+export type Voice = 'GUEST' | 'ADMIN';
+
+const ADMIN_TRANSITION_TEXT: Record<string, string> = {
+  OWNER_CANCELLED: 'Khách đã hủy đơn', GUEST_CANCELLED: 'Khách đã hủy dịch vụ', ADMIN_REVIEW: 'Đang chờ kiểm tra',
+};
+
+const ADMIN_REFUND_REASON_TEXT: Partial<Record<RefundReason, string>> = { GUEST_CANCEL: 'Khách hủy dịch vụ' };
+
+export const transitionText = (reason: string, voice: Voice = 'GUEST'): string =>
+  (voice === 'ADMIN' ? ADMIN_TRANSITION_TEXT[reason] : undefined) ?? TRANSITION_TEXT[reason] ?? 'Cập nhật trạng thái';
+
+export const refundReasonText = (reason: RefundReason, voice: Voice = 'GUEST'): string =>
+  (voice === 'ADMIN' ? ADMIN_REFUND_REASON_TEXT[reason] : undefined) ?? REFUND_REASON_TEXT[reason];
 
 export const hasOpenRefund = (order: Pick<OrderDetail, 'refunds'>): boolean => order.refunds.some(r => r.state === 'REQUESTED');
 
@@ -79,20 +91,6 @@ export function describeQuote(quote: RefundQuote): QuoteView {
     points: open.reduce((sum, l) => sum + l.pointsToReturn, 0),
     cancellable: open.length > 0,
     blocked,
-  };
-}
-
-/** One Idempotency-Key per cancel intent, kept across retries; a changed refund amount is a different intent. */
-export function createCancelAttempt(newKey: () => string) {
-  let signature: string | null = null;
-  let key: string | null = null;
-  return {
-    keyFor(target: string, expectedRefundAmount: number): string {
-      const next = `${target}|${expectedRefundAmount}`;
-      if (key === null || next !== signature) { signature = next; key = newKey(); }
-      return key;
-    },
-    reset() { signature = null; key = null; },
   };
 }
 

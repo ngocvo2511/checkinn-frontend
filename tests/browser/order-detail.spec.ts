@@ -89,7 +89,7 @@ async function setup(page: Page, viewport: { width: number; height: number }, ro
 
 for (const [label, viewport] of VIEWPORTS) {
   test.describe(label, () => {
-    test('cancel one leg after a quote, with a stable Idempotency-Key across a retry', async ({ page }) => {
+    test('cancel one leg after a quote, and retry after a transient failure', async ({ page }) => {
       let cancelled = false;
       const fx = await setup(page, viewport, 'CUSTOMER', (method, path, _body, call) => {
         if (path === '/api/orders/o1' && method === 'GET') {
@@ -124,8 +124,7 @@ for (const [label, viewport] of VIEWPORTS) {
 
       const posts = fx.requests.filter(r => r.method === 'POST' && r.path === '/api/orders/o1/legs/l2/cancel');
       expect(posts).toHaveLength(2);
-      expect(posts[0].headers['idempotency-key']).toBeTruthy();
-      expect(posts[1].headers['idempotency-key']).toBe(posts[0].headers['idempotency-key']);
+      expect(posts[0].body).toEqual({ expectedRefundAmount: 900000 });
       expect(posts[1].body).toEqual({ expectedRefundAmount: 900000 });
     });
 
@@ -160,7 +159,6 @@ for (const [label, viewport] of VIEWPORTS) {
       await expect(page.getByTestId('cancel-panel')).toHaveCount(0);
       const post = fx.requests.find(r => r.method === 'POST' && r.path === '/api/orders/o1/cancel')!;
       expect(post.body).toEqual({ expectedRefundAmount: 2800000 });
-      expect(post.headers['idempotency-key']).toBeTruthy();
     });
 
     test('refund tracking polls until the refund completes, then stops', async ({ page }) => {
@@ -199,18 +197,21 @@ for (const [label, viewport] of VIEWPORTS) {
       await setup(page, viewport, 'CUSTOMER', (method, path) => {
         if (path === `/api/bookings/user/${userId}`) return { status: 200, json: [booking('Standalone', '2027-01-05T10:00:00'), booking('Backed', '2027-01-07T10:00:00', { bookingMode: 'ORDER_BACKED', orderId: 'o1' })] };
         if (path.startsWith('/api/orders?') && method === 'GET') {
-          return { status: 200, json: { items: [{ id: 'o1', tripId: 't1', title: 'Sa Pa cuối tuần', state: 'CONFIRMED', currency: 'VND', netAmount: 3000000, refundedAmount: 0, legCount: 2, legTypes: ['HOTEL', 'TOUR'], firstServiceDate: '2027-01-10', expiresAt: null, createdAt: '2027-01-06T10:00:00Z', updatedAt: T }], page: 0, size: 50, totalItems: 1 } };
+          const second = new URL(path, 'http://x').searchParams.get('page') === '1';
+          const base = { id: 'o1', tripId: 't1', title: 'Sa Pa cuối tuần', state: 'CONFIRMED', currency: 'VND', netAmount: 3000000, refundedAmount: 0, legCount: 2, legTypes: ['HOTEL', 'TOUR'], firstServiceDate: '2027-01-10', expiresAt: null, createdAt: '2027-01-06T10:00:00Z', updatedAt: T };
+          return { status: 200, json: { items: [second ? { ...base, id: 'o2', title: 'Đà Lạt', createdAt: '2027-01-02T10:00:00Z' } : base], page: second ? 1 : 0, size: 50, totalItems: 2 } };
         }
         return null;
       });
       await page.goto('/booking/history');
-      await expect(page.getByTestId('history-order')).toHaveCount(1, { timeout: 90000 });
+      await expect(page.getByTestId('history-order')).toHaveCount(2, { timeout: 90000 });
       await expect(page.getByTestId('history-booking')).toHaveCount(1);
       await expect(page.getByText('Khách sạn Backed')).toHaveCount(0);
-      await expect(page.getByText('Gói chuyến đi')).toBeVisible();
+      await expect(page.getByText('Gói chuyến đi')).toHaveCount(2);
+      await expect(page.getByTestId('history-order').filter({ hasText: 'Đà Lạt' })).toBeVisible();
       const rows = page.locator('[data-testid="history-order"], [data-testid="history-booking"]');
       await expect(rows.first()).toHaveAttribute('data-testid', 'history-order');
-      await page.getByTestId('history-order').getByRole('button', { name: 'Xem chi tiết' }).click();
+      await page.getByTestId('history-order').first().getByRole('button', { name: 'Xem chi tiết' }).click();
       await page.waitForURL('**/orders/o1');
     });
 
@@ -248,6 +249,41 @@ for (const [label, viewport] of VIEWPORTS) {
       expect(fx.requests.find(r => r.path.endsWith('/q1/succeed'))!.body).toEqual({ externalRef: 'VCB-123' });
       expect(fx.requests.find(r => r.path.endsWith('/q2/fail'))!.body).toEqual({ reason: 'Tài khoản nhận không hợp lệ' });
       
+    });
+
+    test('admin refund list pages with Xem thêm and reports a request someone else already decided', async ({ page }) => {
+      let decided = false;
+      const fx = await setup(page, viewport, 'ADMIN', (method, path) => {
+        if (path.startsWith('/api/admin/orders/refunds?') && method === 'GET') {
+          const second = new URL(path, 'http://x').searchParams.get('page') === '1';
+          const items = decided ? [] : [second ? adminRefund('PENDING', { requestId: 'q2', refundId: 'rf2' }) : adminRefund('PENDING')];
+          return { status: 200, json: { items, page: second ? 1 : 0, size: 20, totalItems: decided ? 0 : 2 } };
+        }
+        if (path === '/api/admin/orders/refunds/q1/succeed') { decided = true; return { status: 409, json: { status: 409, error: 'REFUND_ALREADY_DECIDED', message: 'decided' } }; }
+        return null;
+      });
+      await page.goto('/admin/order-refunds');
+      await expect(page.getByTestId('refund-request')).toHaveCount(1, { timeout: 90000 });
+      await page.getByRole('button', { name: 'Xem thêm' }).click();
+      await expect(page.getByTestId('refund-request')).toHaveCount(2);
+      await expect(page.getByRole('button', { name: 'Xem thêm' })).toHaveCount(0);
+      const first = page.getByTestId('refund-request').first();
+      await first.getByRole('button', { name: 'Đã hoàn tiền' }).click();
+      await first.getByLabel('Mã tham chiếu hoàn tiền').fill('REF-9');
+      await first.getByRole('button', { name: 'Xác nhận đã hoàn' }).click();
+      await expect(page.getByText('Yêu cầu đã được xử lý bởi người khác.')).toBeVisible();
+      await expect(page.getByTestId('refund-request')).toHaveCount(0);
+      expect(fx.requests.filter(r => r.path.startsWith('/api/admin/orders/refunds?')).length).toBeGreaterThanOrEqual(3);
+    });
+
+    test('an admin opening a guest order link sees no guest cancel actions', async ({ page }) => {
+      await setup(page, viewport, 'ADMIN', (method, path) => {
+        if (path === '/api/orders/o1' && method === 'GET') return { status: 200, json: order('CONFIRMED', [leg('l1', 'HOTEL'), leg('l2', 'TOUR')]) };
+        return null;
+      });
+      await page.goto('/orders/o1');
+      await expect(page.getByRole('link', { name: 'Mở trang quản trị' })).toHaveAttribute('href', '/admin/orders/o1', { timeout: 90000 });
+      await expect(page.getByRole('button', { name: /Hủy/ })).toHaveCount(0);
     });
 
     test('admin attention list links to the read-only order view', async ({ page }) => {

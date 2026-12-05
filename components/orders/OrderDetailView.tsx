@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { formatVnd } from '@/lib/api/travel-request';
 import { currentLegs } from '@/lib/trips/flow';
 import {
-  ORDER_STATE_TEXT, REFUND_REASON_TEXT, REFUND_STATE_TEXT, transitionText,
+  ORDER_STATE_TEXT, REFUND_STATE_TEXT, refundReasonText, transitionText, type Voice,
 } from '@/lib/orders/detail';
 import type { OrderDetail, OrderLeg, RefundState } from '@/types/order';
 import { describeLeg, STATE_LABEL } from '@/components/orders/LegCard';
@@ -23,7 +23,7 @@ function Row({ label, value, tone = '' }: { label: string; value: ReactNode; ton
   return <div className={`flex justify-between gap-3 ${tone}`}><span>{label}</span><span>{value}</span></div>;
 }
 
-function LegItem({ leg, actions }: { leg: OrderLeg; actions?: ReactNode }) {
+function LegItem({ leg, actions, voice }: { leg: OrderLeg; actions?: ReactNode; voice: Voice }) {
   const { icon: Icon, title, detail } = describeLeg(leg);
   const [label, tone] = STATE_LABEL[leg.state];
   const alloc = leg.allocation;
@@ -41,7 +41,7 @@ function LegItem({ leg, actions }: { leg: OrderLeg; actions?: ReactNode }) {
           {leg.pendingAction && <p className="mt-1 text-xs text-[#0B2E68]" role="status">{PENDING_TEXT[leg.pendingAction]}</p>}
         </div>
       </div>
-      {leg.cancelInitiator === 'PROVIDER' && <p className="mt-2 text-sm text-[#B42318]">Nhà cung cấp đã hủy dịch vụ này; bạn được hoàn tiền theo chính sách.</p>}
+      {leg.cancelInitiator === 'PROVIDER' && <p className="mt-2 text-sm text-[#B42318]">{voice === 'ADMIN' ? 'Nhà cung cấp đã hủy dịch vụ này; khách được hoàn tiền theo chính sách.' : 'Nhà cung cấp đã hủy dịch vụ này; bạn được hoàn tiền theo chính sách.'}</p>}
       {alloc && (
         <dl className="mt-3 space-y-1 border-t border-[#EEF0F2] pt-3 text-sm" aria-label="Phân bổ thanh toán">
           <Row label="Giá dịch vụ" value={formatVnd(alloc.grossAmount)} />
@@ -56,7 +56,7 @@ function LegItem({ leg, actions }: { leg: OrderLeg; actions?: ReactNode }) {
   );
 }
 
-export default function OrderDetailView({ order, legActions }: { order: OrderDetail; legActions?: (leg: OrderLeg) => ReactNode }) {
+export default function OrderDetailView({ order, legActions, voice = 'GUEST' }: { order: OrderDetail; legActions?: (leg: OrderLeg) => ReactNode; voice?: Voice }) {
   const legs = currentLegs(order);
   return (
     <>
@@ -74,7 +74,7 @@ export default function OrderDetailView({ order, legActions }: { order: OrderDet
       </section>
 
       <ul className="mt-4 space-y-3" aria-label="Dịch vụ trong đơn">
-        {legs.map(leg => <LegItem key={leg.id} leg={leg} actions={legActions?.(leg)} />)}
+        {legs.map(leg => <LegItem key={leg.id} leg={leg} actions={legActions?.(leg)} voice={voice} />)}
       </ul>
 
       {order.payments.length > 0 && (
@@ -104,11 +104,11 @@ export default function OrderDetailView({ order, legActions }: { order: OrderDet
                   <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${REFUND_TONE[r.state]}`}>{REFUND_STATE_TEXT[r.state]}</span>
                 </div>
                 <p className="text-xs text-[#656F81]">
-                  {REFUND_REASON_TEXT[r.reason]}{target ? ` · ${describeLeg(target).title}` : ''} · {formatDateTime(r.completedAt ?? r.createdAt)}
+                  {refundReasonText(r.reason, voice)}{target ? ` · ${describeLeg(target).title}` : ''} · {formatDateTime(r.completedAt ?? r.createdAt)}
                 </p>
                 {r.state === 'REQUESTED' && <p className="text-xs text-[#656F81]">Khoản hoàn tiền đang được xử lý, có thể mất một thời gian.</p>}
-                {r.state === 'REVIEW_REQUIRED' && <p className="text-xs text-[#9A5B00]">Khoản hoàn tiền đang được đội hỗ trợ kiểm tra.</p>}
-                {r.state === 'FAILED' && <p className="text-xs text-[#B42318]">Hoàn tiền chưa thành công. Đội hỗ trợ sẽ xử lý thủ công.</p>}
+                {r.state === 'REVIEW_REQUIRED' && <p className="text-xs text-[#9A5B00]">{voice === 'ADMIN' ? 'Khoản hoàn tiền đang chờ kiểm tra.' : 'Khoản hoàn tiền đang được đội hỗ trợ kiểm tra.'}</p>}
+                {r.state === 'FAILED' && <p className="text-xs text-[#B42318]">{voice === 'ADMIN' ? 'Hoàn tiền chưa thành công, cần xử lý thủ công.' : 'Hoàn tiền chưa thành công. Đội hỗ trợ sẽ xử lý thủ công.'}</p>}
               </li>
             );
           })}
@@ -123,7 +123,7 @@ export default function OrderDetailView({ order, legActions }: { order: OrderDet
               const leg = t.legId ? order.legs.find(l => l.id === t.legId) : null;
               return (
                 <li key={`${t.occurredAt}-${i}`} className="flex flex-wrap justify-between gap-2">
-                  <span>{transitionText(t.reason)}{leg ? ` · ${describeLeg(leg).title}` : ''}</span>
+                  <span>{transitionText(t.reason, voice)}{leg ? ` · ${describeLeg(leg).title}` : ''}</span>
                   <span className="text-xs text-[#656F81]">{formatDateTime(t.occurredAt)}</span>
                 </li>
               );
