@@ -15,6 +15,7 @@ const disclosures: Record<string,string> = {
   COMPARISON_TWO_SELECTED_ONLY:'So sánh chỉ áp dụng cho hai khách sạn đã chọn.',
   GENERAL_POLICY_ONLY:'Chính sách chung; chưa phải điều kiện của một đặt chỗ cụ thể.',
 };
+const civilDay = (v: string) => { const [y,m,d]=v.split('-'); return `${d}/${m}/${y}`; };
 const money = (v: number) => new Intl.NumberFormat('vi-VN',{style:'currency',currency:'VND'}).format(v);
 function ResultCard({card,active,select}:{card:AgentCard;active:boolean;select:(reference:string)=>void}) {
   return <article className="rounded-xl border border-[#DDDFE3] bg-white p-3 text-sm">
@@ -69,6 +70,7 @@ function Chat({token}:{token:string}) {
   };
   const v=state.conversation;
   const pending=v?.pendingConfirmation;
+  const proposals=v?.pendingProposals ?? [];
   return <div className="fixed bottom-4 right-4 z-[90] text-[#2B3037] sm:bottom-6 sm:right-6">
     <button ref={launcher} type="button" aria-label="Mở trợ lý CheckInn" aria-expanded={open} aria-controls="checkinn-chat" className={`${open?'hidden':'flex'} items-center gap-2 rounded-full bg-[#0057FF] px-5 py-4 font-semibold text-white shadow-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600`} onClick={()=>{setOpen(true);if(!state.conversation && !state.busy && !state.denied) void session.start();}}><MessageCircle size={22}/>Trợ lý CheckInn</button>
     {open && <section id="checkinn-chat" role="dialog" aria-label="Trợ lý CheckInn" onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();close();}}} className="flex h-[min(680px,calc(100dvh-2rem))] w-[calc(100vw-2rem)] max-w-[410px] flex-col overflow-hidden rounded-2xl border border-[#DDDFE3] bg-[#F7F8FA] shadow-2xl">
@@ -85,6 +87,12 @@ function Chat({token}:{token:string}) {
         {!v && !state.denied && !state.busy && <button type="button" onClick={()=>void session.start()} className="text-[#0057FF] underline">{state.expired?'Bắt đầu phiên mới':'Thử tạo phiên lại'}</button>}
         {v && <>
           {pending && <div className="rounded-lg bg-blue-50 p-2"><p>{pending.adults} người lớn · {pending.children} trẻ em · {pending.rooms} phòng</p><button type="button" disabled={state.busy || state.needsReload} className="mt-1 font-medium text-[#0057FF] disabled:opacity-40" onClick={()=>void session.send({kind:'confirmations',pending})}>Xác nhận số khách và số phòng</button><p className="text-xs">Muốn sửa? Hãy nhập lại số khách và số phòng.</p></div>}
+          {proposals.map(proposal=><div key={proposal.confirmationType} className="rounded-lg bg-blue-50 p-2">
+            <p>{proposal.confirmationType==='STAY_DATES' ? `Nhận phòng ${civilDay(proposal.checkIn)} → trả phòng ${civilDay(proposal.checkOut)}` : `Điểm đến: ${proposal.cityName}`}</p>
+            <p className="text-xs text-slate-600">Trợ lý suy luận từ tin nhắn của bạn; chưa dùng để tìm kiếm cho tới khi bạn xác nhận.</p>
+            <button type="button" disabled={state.busy || state.needsReload} className="mt-1 font-medium text-[#0057FF] disabled:opacity-40" onClick={()=>void session.send({kind:'confirmations',pending:proposal})}>{proposal.confirmationType==='STAY_DATES' ? 'Xác nhận ngày lưu trú' : 'Xác nhận điểm đến'}</button>
+            <p className="text-xs">{proposal.confirmationType==='STAY_DATES' ? 'Muốn sửa? Hãy nhập lại ngày nhận và trả phòng.' : 'Muốn sửa? Hãy nhập lại tỉnh/thành phố cần tìm.'}</p>
+          </div>)}
           {v.pendingClarification && <p className="text-slate-600">Hãy trả lời câu hỏi làm rõ trong ô bên dưới.</p>}
           {v.selection?.type==='ROOM' && <p className="text-xs text-slate-600">Lựa chọn phòng chỉ có hiệu lực 30 giây từ lần tra cứu gốc, không tính lại khi chọn. Nếu hết hạn, hãy yêu cầu danh sách mới rồi chọn lại.</p>}
           {state.history.length===0 && <div className="flex flex-wrap gap-2">{['Tìm khách sạn ở Đà Nẵng','Tìm khách sạn ở Huế'].map(text=><button key={text} type="button" disabled={state.busy || state.needsReload} onClick={()=>{draftVersion.current++;setDraft(text);void send(text);}} className="rounded-full border border-blue-200 px-3 py-2 text-xs text-[#0057FF]">{text}</button>)}</div>}
