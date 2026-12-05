@@ -12,6 +12,10 @@ import { reviewApi } from "@/lib/api/reviews";
 import hotelApi from "@/lib/api/hotels";
 import { CustomerOnlyRoute } from "@/components/CustomerOnlyRoute";
 import StayInvitations from "@/components/community/StayInvitations";
+import { orderApi } from "@/lib/api/orders";
+import { mergeHistory } from "@/lib/orders/history";
+import { ORDER_STATE_TEXT, orderHrefFor } from "@/lib/orders/detail";
+import type { OrderSummary } from "@/types/order";
 
 const statusColor: Record<string, string> = {
   PENDING: "bg-amber-100 text-amber-800",
@@ -59,6 +63,8 @@ export default function BookingHistoryPage() {
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [reviewedBookings, setReviewedBookings] = useState<Set<string>>(new Set());
   const [selectedReview, setSelectedReview] = useState<import('@/lib/api/reviews').Review | null>(null);
+  const [orders, setOrders] = useState<OrderSummary[]>([]);
+  const [orderError, setOrderError] = useState<string | null>(null);
   const [hotelImages, setHotelImages] = useState<Record<string, string>>({});
 
   const handleViewReview = async (bookingId: string) => {
@@ -134,6 +140,17 @@ export default function BookingHistoryPage() {
     return () => { cancelled = true; };
   }, [user?.userId, reviewRetry]);
 
+  useEffect(() => {
+    const token = user?.token || localStorage.getItem('token') || localStorage.getItem('authToken');
+    if (!user || !token) return;
+    let cancelled = false;
+    setOrderError(null);
+    orderApi.list(token, { size: 50 })
+      .then(page => { if (!cancelled) setOrders(page.items); })
+      .catch(() => { if (!cancelled) setOrderError("Không lấy được các đơn chuyến đi. Vui lòng tải lại trang."); });
+    return () => { cancelled = true; };
+  }, [user]);
+
   // Fetch hotel images for all bookings
   useEffect(() => {
     if (bookings.length === 0) return;
@@ -172,9 +189,7 @@ export default function BookingHistoryPage() {
     router.push("/personal-data");
   };
 
-  const sorted = useMemo(() => {
-    return [...bookings].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-  }, [bookings]);
+  const sorted = useMemo(() => mergeHistory(bookings, orders), [bookings, orders]);
 
   if (!mounted) return null;
 
@@ -225,15 +240,44 @@ export default function BookingHistoryPage() {
                 <button className="ml-3 underline" onClick={() => setReviewRetry(value => value + 1)}>Thử tải lại đánh giá</button></div>}
               {loading && <p className="text-sm text-[#6B7280]">Đang tải...</p>}
               {error && <p className="text-sm text-red-600">{error}</p>}
+              {orderError && <p role="alert" className="text-sm text-red-600">{orderError}</p>}
               {!loading && !error && sorted.length === 0 && (
                 <p className="text-sm text-[#6B7280]">Bạn chưa có đặt phòng nào.</p>
               )}
 
-              {sorted.map((booking) => {
+              {sorted.map((entry) => {
+                if (entry.type === 'ORDER') {
+                  const order = entry.order;
+                  return (
+                    <div key={`order-${order.id}`} className="rounded-2xl border border-[#E5E7EB] bg-white shadow-sm p-5" data-testid="history-order">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="min-w-0 space-y-2">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="px-3 py-1 rounded-full text-xs font-semibold bg-violet-100 text-violet-800">Gói chuyến đi</span>
+                            <span className="px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-800">{ORDER_STATE_TEXT[order.state]}</span>
+                          </div>
+                          <div className="text-sm text-[#0F172A] font-semibold">{order.title}</div>
+                          <div className="text-sm text-[#4B5563]">{order.legCount} dịch vụ{order.firstServiceDate ? ` · Từ ${formatDate(order.firstServiceDate)}` : ""}</div>
+                          <div className="text-sm text-[#4B5563]">Tạo lúc: {formatDate(order.createdAt)}</div>
+                        </div>
+                        <div className="flex flex-col gap-3 sm:items-end">
+                          <div className="text-base font-semibold text-[#0F172A]">Tổng: {formatCurrency(order.netAmount)}</div>
+                          <button
+                            onClick={() => router.push(orderHrefFor(order.id, order.state))}
+                            className="rounded-lg border border-[#2563EB] px-3 py-2 text-sm font-semibold text-[#1D4ED8] bg-[#EEF2FF] hover:bg-[#E0E7FF] whitespace-nowrap"
+                          >
+                            Xem chi tiết
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
+                const booking = entry.booking;
                 const badge = statusColor[booking.status] || "bg-gray-100 text-gray-700";
                 const firstItem = booking.items?.[0];
                 return (
-                  <div key={booking.id}>
+                  <div key={`booking-${booking.id}`} data-testid="history-booking">
                     <div className="rounded-2xl border border-[#E5E7EB] bg-white shadow-sm p-5">
                       <div className="flex flex-col gap-4 lg:flex-row lg:gap-6 lg:justify-between lg:items-start">
                         {/* Hotel Image */}
@@ -256,6 +300,7 @@ export default function BookingHistoryPage() {
                         {/* Content */}
                         <div className="flex-1 min-w-0 space-y-2">
                           <div className="flex items-center gap-2 flex-wrap">
+                            <span className="px-3 py-1 rounded-full text-xs font-semibold bg-sky-100 text-sky-800">Khách sạn</span>
                             <span className={`px-3 py-1 rounded-full text-xs font-semibold ${badge}`}>{booking.status}</span>
                             <span className="text-xs text-[#6B7280]">Mã đơn: {booking.id}</span>
                           </div>

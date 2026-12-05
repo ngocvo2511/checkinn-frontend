@@ -9,6 +9,7 @@ import { formatVnd, TravelApiError } from '@/lib/api/travel-request';
 import {
   canCancelBeforePayment, currentLegs, nextPollDelay, pollFailure, safePaymentUrl,
 } from '@/lib/trips/flow';
+import { orderHref } from '@/lib/orders/detail';
 import { loginHref } from '@/lib/community/login';
 import type { LegReplacement, OrderDetail, OrderState } from '@/types/order';
 import RequireLogin from '@/components/trips/RequireLogin';
@@ -168,6 +169,7 @@ function Checkout({ token, userId, orderId }: { token: string; userId: string; o
           <button type="button" className={primaryButton} disabled={busy || !payable || expired} onClick={pay}>Thanh toán qua VNPay</button>
         )}
         {final && order.tripId && <Link href={`/trips/${order.tripId}`} className={primaryButton}>Quay lại lịch trình để đặt lại</Link>}
+        {!canCancelBeforePayment(order.state) && <Link href={orderHref(order)} className={secondaryButton}>Xem chi tiết đơn</Link>}
         {(order.state === 'CONFIRMED' || order.state === 'PARTIALLY_CONFIRMED') && <Link href="/trips" className={secondaryButton}>Chuyến đi của tôi</Link>}
         {canCancelBeforePayment(order.state) && !confirmCancel && (
           <button type="button" className={secondaryButton} disabled={busy} onClick={() => setConfirmCancel(true)}>Hủy đơn</button>

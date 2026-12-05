@@ -1,0 +1,31 @@
+import type { AttentionReason, ManualRefundState } from '../../types/order.ts';
+
+export const ATTENTION_TEXT: Record<AttentionReason, string> = {
+  COMPENSATION_STUCK: 'Hủy đơn và hoàn tiền bị kẹt',
+  CONFIRM_STUCK: 'Xác nhận dịch vụ bị kẹt',
+  REFUND_FAILED: 'Hoàn tiền thất bại',
+  REFUND_REVIEW_REQUIRED: 'Hoàn tiền cần kiểm tra',
+  PAYMENT_REVIEW_REQUIRED: 'Thanh toán cần kiểm tra',
+};
+
+export const MANUAL_REFUND_TEXT: Record<ManualRefundState, string> = { PENDING: 'Chờ xử lý', SUCCEEDED: 'Đã hoàn', FAILED: 'Thất bại' };
+
+export type RefundDecision = { ok: true; value: string } | { ok: false; message: string };
+
+const clean = (input: string) => input.trim();
+
+export function validateExternalRef(input: string): RefundDecision {
+  const value = clean(input);
+  if (!value) return { ok: false, message: 'Nhập mã tham chiếu giao dịch hoàn tiền.' };
+  if (value.length > 200) return { ok: false, message: 'Mã tham chiếu tối đa 200 ký tự.' };
+  return { ok: true, value };
+}
+
+export function validateFailureReason(input: string): RefundDecision {
+  const value = clean(input);
+  if (!value) return { ok: false, message: 'Nhập lý do hoàn tiền thất bại.' };
+  if (value.length > 500) return { ok: false, message: 'Lý do tối đa 500 ký tự.' };
+  return { ok: true, value };
+}
+
+export const adminOrderHref = (orderId: string): string => `/admin/orders/${encodeURIComponent(orderId)}`;
