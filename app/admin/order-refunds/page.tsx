@@ -93,6 +93,7 @@ export default function OrderRefundsPage() {
                         Yêu cầu {formatDateTime(item.createdAt)}
                         {item.payment.paidAt ? ` · Khách đã trả ${formatVnd(item.payment.amount)} lúc ${formatDateTime(item.payment.paidAt)}` : ''}
                       </p>
+                      {item.payment.providerTransactionNo && <p className="text-xs text-[#656F81]">Mã giao dịch VNPay: {item.payment.providerTransactionNo}</p>}
                       <Link href={adminOrderHref(item.orderId)} className="text-sm text-[#0057FF]">Xem đơn</Link>
                     </div>
                     <span className="rounded-full bg-[#F1F5FF] px-3 py-1 text-xs font-semibold text-[#0B2E68]">{MANUAL_REFUND_TEXT[item.state]}</span>

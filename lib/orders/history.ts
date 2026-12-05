@@ -15,8 +15,11 @@ export type HistoryEntry<B extends HistoryBooking = HistoryBooking> =
 export const isOrderBacked = (booking: HistoryBooking): boolean =>
   booking.bookingMode === 'ORDER_BACKED' || (typeof booking.orderId === 'string' && booking.orderId.length > 0);
 
+const ZONE = /(Z|[+-]d{2}:?d{2})$/;
+
+/** Booking-service sends local times without a zone; they are Asia/Ho_Chi_Minh. Order times carry Z. */
 const time = (iso: string): number => {
-  const at = Date.parse(iso);
+  const at = Date.parse(ZONE.test(iso) ? iso : `${iso}+07:00`);
   return Number.isNaN(at) ? 0 : at;
 };
 

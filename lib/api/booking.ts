@@ -48,6 +48,9 @@ export interface BookingResponse {
   paidReservationStatus?: "V1_PENDING" | "V1_CONFIRMED" | "V1_REVIEW_REQUIRED" | "V1_RELEASED" | null;
   onsiteReservationStatus?: "V1_PENDING" | "V1_CONFIRMED" | "V1_RELEASED" | "V1_REVIEW_REQUIRED" | null;
   id: string;
+  /** Not sent by booking-service yet; when present, an ORDER_BACKED booking is listed under its order. */
+  bookingMode?: string | null;
+  orderId?: string | null;
   loyaltyStatus?: 'PENDING' | 'SETTLED' | 'REVERSED' | 'REVIEW_REQUIRED' | null;
   hotelId: string;
   hotelName: string;

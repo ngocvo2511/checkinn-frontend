@@ -81,6 +81,13 @@ test('history merges bookings and orders newest first and hides order-backed boo
   assert.equal(isOrderBacked({ id: 'x', createdAt: '', orderId: '' }), false);
 });
 
+test('history treats zoneless booking times as Vietnam time', () => {
+  const merged = mergeHistory([{ id: 'b', createdAt: '2027-01-05T10:00:00' }], [summary('o', '2027-01-05T02:00:00Z')]);
+  assert.deepEqual(merged.map(e => e.id), ['b', 'o']);
+  const earlier = mergeHistory([{ id: 'b', createdAt: '2027-01-05T08:00:00' }], [summary('o', '2027-01-05T02:00:00Z')]);
+  assert.deepEqual(earlier.map(e => e.id), ['o', 'b']);
+});
+
 test('history tolerates empty inputs and unparseable dates', () => {
   assert.deepEqual(mergeHistory([], []), []);
   assert.equal(mergeHistory([{ id: 'b', createdAt: 'bad' }], [summary('o', '2027-01-01T00:00:00Z')]).at(-1).id, 'b');

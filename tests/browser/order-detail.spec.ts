@@ -117,7 +117,7 @@ for (const [label, viewport] of VIEWPORTS) {
       expect(fx.requests.some(r => r.method === 'POST' && r.path.endsWith('/cancel'))).toBe(false);
 
       await page.getByRole('button', { name: 'Xác nhận hủy dịch vụ' }).click();
-      await expect(page.getByRole('alert')).toBeVisible();
+      await expect(page.getByTestId('cancel-panel').getByRole('alert')).toBeVisible();
       await page.getByRole('button', { name: 'Xác nhận hủy dịch vụ' }).click();
       await expect(page.getByTestId('cancel-panel')).toHaveCount(0);
       await expect(page.getByTestId('order-leg-TOUR').getByText('Đang hủy và hoàn tiền…')).toBeVisible();
@@ -130,11 +130,11 @@ for (const [label, viewport] of VIEWPORTS) {
     });
 
     test('refund quote change asks for a fresh confirmation before cancelling', async ({ page }) => {
-      let quoted = 0;
+      let cancelTried = false;
       const fx = await setup(page, viewport, 'CUSTOMER', (method, path) => {
         if (path === '/api/orders/o1' && method === 'GET') return { status: 200, json: order('CONFIRMED', [leg('l1', 'HOTEL'), leg('l2', 'TOUR')]) };
-        if (path === '/api/orders/o1/legs/l2/refund-quote') return { status: 200, json: quote(++quoted === 1 ? 900000 : 700000) };
-        if (path === '/api/orders/o1/legs/l2/cancel') return { status: 409, json: { status: 409, error: 'REFUND_QUOTE_CHANGED', message: 'changed' } };
+        if (path === '/api/orders/o1/legs/l2/refund-quote') return { status: 200, json: quote(cancelTried ? 700000 : 900000) };
+        if (path === '/api/orders/o1/legs/l2/cancel') { cancelTried = true; return { status: 409, json: { status: 409, error: 'REFUND_QUOTE_CHANGED', message: 'changed' } }; }
         return null;
       });
       await page.goto('/orders/o1');
@@ -149,7 +149,7 @@ for (const [label, viewport] of VIEWPORTS) {
     test('cancel the whole order after confirming the total refund', async ({ page }) => {
       const fx = await setup(page, viewport, 'CUSTOMER', (method, path) => {
         if (path === '/api/orders/o1' && method === 'GET') return { status: 200, json: order('CONFIRMED', [leg('l1', 'HOTEL'), leg('l2', 'TOUR')]) };
-        if (path === '/api/orders/o1/refund-quote') return { status: 200, json: { ...quote(2800000), legs: [quote(1800000).legs[0], { ...quote(1000000).legs[0], legId: 'l1', type: 'HOTEL', pointsToReturn: 0, refundableAmount: 1000000 }] } };
+        if (path === '/api/orders/o1/refund-quote') return { status: 200, json: { ...quote(2800000), legs: [{ ...quote(900000).legs[0] }, { ...quote(1900000).legs[0], legId: 'l1', type: 'HOTEL', netAmount: 2000000, pointsToReturn: 0 }] } };
         if (path === '/api/orders/o1/cancel' && method === 'POST') return { status: 202, json: order('CONFIRMED', [leg('l1', 'HOTEL', { pendingAction: 'CANCEL' }), leg('l2', 'TOUR', { pendingAction: 'CANCEL' })]) };
         return null;
       });
@@ -215,7 +215,7 @@ for (const [label, viewport] of VIEWPORTS) {
     });
 
     test('admin marks one manual refund succeeded and another failed', async ({ page }) => {
-      const pending = [adminRefund('PENDING'), adminRefund('PENDING', { requestId: 'q2', refundId: 'rf2' })];
+      const pending = [adminRefund('PENDING', { payment: { paymentId: 'p1', paidAt: T, amount: 3000000, providerTransactionNo: 'VNP-998877' } }), adminRefund('PENDING', { requestId: 'q2', refundId: 'rf2' })];
       const fx = await setup(page, viewport, 'ADMIN', (method, path, body) => {
         if (path.startsWith('/api/admin/orders/refunds?') && method === 'GET') return { status: 200, json: { items: pending, page: 0, size: 20, totalItems: pending.length } };
         const decide = path.match(/^\/api\/admin\/orders\/refunds\/(q\d)\/(succeed|fail)$/);
@@ -223,17 +223,18 @@ for (const [label, viewport] of VIEWPORTS) {
           const [, id, verb] = decide;
           const index = pending.findIndex(p => p.requestId === id);
           const [item] = pending.splice(index, 1);
-          return { status: 200, json: { ...item, state: verb === 'succeed' ? 'SUCCEEDED' : 'FAILED', ...(body as object) } };
+          return { status: 200, json: { ...item, state: verb === 'succeed' ? 'SUCCEEDED' : 'FAILED', ...(verb === 'succeed' ? { externalRef: (body as { externalRef: string }).externalRef } : { failureReason: (body as { reason: string }).reason }) } };
         }
         return null;
       });
       await page.goto('/admin/order-refunds');
       await expect(page.getByTestId('refund-request')).toHaveCount(2, { timeout: 90000 });
+      await expect(page.getByText('VNP-998877')).toBeVisible();
 
       const first = page.getByTestId('refund-request').first();
       await first.getByRole('button', { name: 'Đã hoàn tiền' }).click();
       await first.getByRole('button', { name: 'Xác nhận đã hoàn' }).click();
-      await expect(page.getByRole('alert')).toContainText('mã tham chiếu');
+      await expect(first.getByRole('alert')).toContainText('mã tham chiếu');
       await first.getByLabel('Mã tham chiếu hoàn tiền').fill('  VCB-123 ');
       await first.getByRole('button', { name: 'Xác nhận đã hoàn' }).click();
       await expect(page.getByTestId('refund-request')).toHaveCount(1);
@@ -246,7 +247,7 @@ for (const [label, viewport] of VIEWPORTS) {
 
       expect(fx.requests.find(r => r.path.endsWith('/q1/succeed'))!.body).toEqual({ externalRef: 'VCB-123' });
       expect(fx.requests.find(r => r.path.endsWith('/q2/fail'))!.body).toEqual({ reason: 'Tài khoản nhận không hợp lệ' });
-      await expect(page.getByText('providerTransactionNo')).toHaveCount(0);
+      
     });
 
     test('admin attention list links to the read-only order view', async ({ page }) => {
