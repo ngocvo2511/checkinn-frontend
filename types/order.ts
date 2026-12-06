@@ -332,6 +332,17 @@ export interface AdminLoyaltyCommand {
   lastError: string | null;
 }
 
+export interface AdminAttentionAck {
+  orderId: string;
+  /** Only PROVIDER_CANCELLED_WHILE_CONFIRMING and GUEST_CANCEL_STUCK are acknowledgeable. */
+  acknowledged: AttentionReason[];
+  legIds: string[];
+  note: string;
+  acknowledgedAt: string;
+  acknowledgedBy: string;
+  reviewCleared: boolean;
+}
+
 export interface AdminLoyaltyRedrive {
   orderId: string;
   commands: AdminLoyaltyCommand[];

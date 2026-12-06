@@ -241,3 +241,21 @@ test('admin re-drives loyalty commands', async () => {
     await assert.rejects(orderApi.admin.redriveLoyalty('tok', 'o1'), e => e.code === 'INVALID_RESPONSE');
   });
 });
+
+test('admin acknowledges attention causes without another action', async () => {
+  const body = { orderId: 'o1', acknowledged: ['GUEST_CANCEL_STUCK'], legIds: ['l1'], note: 'provider called guest',
+    acknowledgedAt: T, acknowledgedBy: 'a1', reviewCleared: true };
+  let url; let sent;
+  await mocked(async (u, init) => { url = String(u); sent = JSON.parse(init.body); return json(200, body)(); }, async () => {
+    assert.deepEqual((await orderApi.admin.acknowledgeAttention('tok', 'o1', 'provider called guest')).legIds, ['l1']);
+  });
+  assert.match(url, /\/api\/admin\/orders\/o1\/attention\/acknowledge$/);
+  assert.deepEqual(sent, { note: 'provider called guest' });
+  await mocked(json(200, { ...body, acknowledged: ['REFUND_FAILED'] }), async () => {
+    await assert.rejects(orderApi.admin.acknowledgeAttention('tok', 'o1', 'x'), e => e.code === 'INVALID_RESPONSE');
+  });
+  await mocked(json(409, { status: 409, error: 'NOTHING_TO_ACKNOWLEDGE', message: 'x' }), async () => {
+    await assert.rejects(orderApi.admin.acknowledgeAttention('tok', 'o1', 'x'),
+      e => e.status === 409 && e.serverCode === 'NOTHING_TO_ACKNOWLEDGE');
+  });
+});

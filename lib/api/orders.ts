@@ -1,5 +1,5 @@
 import type {
-  AdminAttentionOrder, AdminLoyaltyRedrive, AdminPaymentResolution, AdminPaymentResolutionInput, AdminRefundExecution,
+  AdminAttentionAck, AdminAttentionOrder, AdminLoyaltyRedrive, AdminPaymentResolution, AdminPaymentResolutionInput, AdminRefundExecution,
   AdminRefundItem, CancelInput, CheckoutInput, LegReplacement, LegType, ManualRefundState,
   OrderDetail, OrderLeg, OrderState, OrderSummary, RefundQuote, VnPayPaymentStart, VnPayReturnResult,
 } from '../../types/order.ts';
@@ -44,6 +44,8 @@ export const ORDER_MESSAGES: Record<string, string> = {
   PAYMENT_AMOUNT_MISMATCH: 'Số tiền thanh toán không khớp nên chỉ có thể hoàn tiền.',
   REFUND_NOT_FAILED: 'Chỉ có thể thực hiện lại khoản hoàn tiền đã thất bại.',
   REFUND_EXECUTION_CHANGED: 'Khoản hoàn tiền đã thay đổi. Hãy tải lại rồi thử lại.',
+  NOTHING_TO_ACKNOWLEDGE: 'Đơn không còn vấn đề nào cần xác nhận đã xem.',
+  ATTENTION_ALREADY_ACKNOWLEDGED: 'Đơn đã được xác nhận đã xem với ghi chú khác.',
 };
 
 const orders = travelRequest('/api/orders', ORDER_MESSAGES);
@@ -162,6 +164,13 @@ const isLoyaltyCommand = (v: unknown) => isObject(v) && isText(v.commandId) && o
 export const isAdminLoyaltyRedrive = (v: unknown): v is AdminLoyaltyRedrive => isObject(v) && isText(v.orderId)
   && listOfAll(isLoyaltyCommand)(v.commands) && typeof v.reviewCleared === 'boolean';
 
+const ACKNOWLEDGEABLE_REASONS = ['PROVIDER_CANCELLED_WHILE_CONFIRMING', 'GUEST_CANCEL_STUCK'] as const;
+
+export const isAdminAttentionAck = (v: unknown): v is AdminAttentionAck => isObject(v) && isText(v.orderId)
+  && Array.isArray(v.acknowledged) && v.acknowledged.length > 0 && v.acknowledged.every(oneOf(ACKNOWLEDGEABLE_REASONS))
+  && listOfAll(isText)(v.legIds) && isText(v.note) && isText(v.acknowledgedAt) && isText(v.acknowledgedBy)
+  && typeof v.reviewCleared === 'boolean';
+
 /** One key per checkout attempt: keep it while retrying the same submission so the server returns the same order. */
 export function newIdempotencyKey(): string {
   return globalThis.crypto.randomUUID();
@@ -220,5 +229,8 @@ export const orderApi = {
         { token, method: 'POST', json: { executionNo } }, isAdminRefundExecution),
     redriveLoyalty: (token: string, orderId: string) =>
       admin.call<AdminLoyaltyRedrive>(`${id(orderId)}/loyalty/redrive`, { token, method: 'POST' }, isAdminLoyaltyRedrive),
+    acknowledgeAttention: (token: string, orderId: string, note: string) =>
+      admin.call<AdminAttentionAck>(`${id(orderId)}/attention/acknowledge`, { token, method: 'POST', json: { note } },
+        isAdminAttentionAck),
   },
 };
