@@ -39,7 +39,7 @@ export default function OrderAttentionPage() {
                     <p className="mt-1 text-sm text-[#383E48]">Thực trả {formatVnd(item.netAmount)} · Đã hoàn {formatVnd(item.refundedAmount)}{item.openRefundAmount > 0 ? ` · Chưa hoàn ${formatVnd(item.openRefundAmount)}` : ''}</p>
                     {item.reviewReason && <p className="text-xs text-[#656F81]">Ghi chú: {item.reviewReason}</p>}
                   </div>
-                  <Link href={adminOrderHref(item.orderId)} className="text-sm font-semibold text-[#0057FF]">Xem đơn</Link>
+                  <Link href={adminOrderHref(item.orderId)} className="text-sm font-semibold text-[#0057FF]">Xem và xử lý</Link>
                 </li>
               ))}
             </ul>

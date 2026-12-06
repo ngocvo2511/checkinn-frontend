@@ -4,7 +4,7 @@ import {
   canOfferLegCancel, canOfferOrderCancel, describeQuote, refundReasonText, hasOpenRefund, nextDetailPollDelay, orderHref, orderHrefFor, transitionText,
 } from '../lib/orders/detail.ts';
 import { isOrderBacked, mergeHistory } from '../lib/orders/history.ts';
-import { validateExternalRef, validateFailureReason } from '../lib/orders/admin.ts';
+import { adminActionTargets, validateAdminNote, validateExternalRef, validateFailureReason } from '../lib/orders/admin.ts';
 
 
 const leg = (o = {}) => ({ id: 'l1', state: 'CONFIRMED', pendingAction: null, replacedByLegId: null, required: true, ...o });
@@ -55,7 +55,7 @@ test('admin voice is third person', () => {
   assert.equal(transitionText('OWNER_CANCELLED', 'ADMIN'), 'Khách đã hủy đơn');
   assert.equal(transitionText('CONFIRMED', 'ADMIN'), 'Đã xác nhận');
   assert.equal(refundReasonText('GUEST_CANCEL', 'ADMIN'), 'Khách hủy dịch vụ');
-  assert.equal(refundReasonText('LATE_PAYMENT', 'ADMIN'), 'Thanh toán sau hạn giữ chỗ');
+  assert.equal(refundReasonText('LATE_PAYMENT', 'ADMIN'), 'Thanh toán sau hạn hoặc hoàn tiền sau kiểm tra');
 });
 
 test('unknown transition reasons get a neutral label', () => {
@@ -103,3 +103,29 @@ test('admin refund inputs are trimmed and bounded', () => {
   assert.equal(validateFailureReason('y'.repeat(501)).ok, false);
 });
 
+
+test('admin transition reasons and late-payment wording', () => {
+  for (const r of ['ADMIN_PAYMENT_CONFIRMED', 'ADMIN_PAYMENT_REFUNDED', 'ADMIN_REFUND_REEXECUTED', 'ADMIN_LOYALTY_REDRIVEN', 'ADMIN_ATTENTION_ACKNOWLEDGED']) {
+    assert.notEqual(transitionText(r), 'Cập nhật trạng thái', r);
+    assert.notEqual(transitionText(r, 'ADMIN'), 'Cập nhật trạng thái', r);
+  }
+  assert.equal(transitionText('LATE_PAYMENT', 'ADMIN'), 'Thanh toán sau hạn hoặc hoàn tiền sau kiểm tra');
+});
+
+test('admin action targets follow payment, refund and review state', () => {
+  const t = adminActionTargets({
+    needsReview: true,
+    payments: [{ id: 'p1', state: 'REVIEW_REQUIRED' }, { id: 'p2', state: 'SUCCEEDED' }],
+    refunds: [{ id: 'r1', state: 'FAILED', executionNo: 2 }, { id: 'r2', state: 'FAILED' }, { id: 'r3', state: 'SUCCEEDED' }],
+  });
+  assert.deepEqual(t.reviewPaymentIds, ['p1']);
+  assert.deepEqual(t.failedRefunds, [{ id: 'r1', executionNo: 2 }, { id: 'r2', executionNo: 1 }]);
+  assert.equal(t.canRedriveLoyalty, true);
+  assert.equal(adminActionTargets({ needsReview: false, payments: [], refunds: [] }).canRedriveLoyalty, false);
+});
+
+test('admin note validation', () => {
+  assert.equal(validateAdminNote('  ').ok, false);
+  assert.equal(validateAdminNote('x'.repeat(501)).ok, false);
+  assert.deepEqual(validateAdminNote(' ok '), { ok: true, value: 'ok' });
+});

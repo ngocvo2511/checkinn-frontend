@@ -1,4 +1,4 @@
-import type { AttentionReason, ManualRefundState } from '../../types/order.ts';
+import type { AttentionReason, ManualRefundState, OrderDetail, PaymentResolution } from '../../types/order.ts';
 
 export const ATTENTION_TEXT: Record<AttentionReason, string> = {
   COMPENSATION_STUCK: 'Hủy đơn và hoàn tiền bị kẹt',
@@ -32,3 +32,32 @@ export function validateFailureReason(input: string): RefundDecision {
 }
 
 export const adminOrderHref = (orderId: string): string => `/admin/orders/${encodeURIComponent(orderId)}`;
+
+export const PAYMENT_RESOLUTION_TEXT: Record<PaymentResolution, string> = {
+  CONFIRM_PAID: 'Xác nhận đã thanh toán',
+  REFUND: 'Hoàn tiền cho khách',
+};
+
+export function validateAdminNote(input: string): RefundDecision {
+  const value = clean(input);
+  if (!value) return { ok: false, message: 'Nhập ghi chú xử lý.' };
+  if (value.length > 500) return { ok: false, message: 'Ghi chú tối đa 500 ký tự.' };
+  return { ok: true, value };
+}
+
+export interface AdminActionTargets {
+  reviewPaymentIds: string[];
+  failedRefunds: { id: string; executionNo: number }[];
+  canRedriveLoyalty: boolean;
+  canAcknowledge: boolean;
+}
+
+/** The detail DTO does not say which loyalty command or attention cause is open, so those actions follow needsReview and the server answers 409/no-op otherwise. */
+export function adminActionTargets(order: Pick<OrderDetail, 'payments' | 'refunds' | 'needsReview'>): AdminActionTargets {
+  return {
+    reviewPaymentIds: order.payments.filter(p => p.state === 'REVIEW_REQUIRED').map(p => p.id),
+    failedRefunds: order.refunds.filter(r => r.state === 'FAILED').map(r => ({ id: r.id, executionNo: r.executionNo ?? 1 })),
+    canRedriveLoyalty: order.needsReview,
+    canAcknowledge: order.needsReview,
+  };
+}
