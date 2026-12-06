@@ -131,7 +131,7 @@ function Checkout({ token, userId, orderId }: { token: string; userId: string; o
       <Link href={order.tripId ? `/trips/${order.tripId}` : '/trips'} className="inline-flex items-center gap-1 text-sm text-[#0057FF]"><ArrowLeft className="h-4 w-4" />Về lịch trình</Link>
       <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
         <h1 className="text-2xl font-semibold">{order.title}</h1>
-        {counting && <Countdown expiresAt={order.expiresAt} now={now} />}
+        {counting && !underReview && <Countdown expiresAt={order.expiresAt} now={now} />}
       </div>
 
       {notice && (
@@ -182,7 +182,7 @@ function Checkout({ token, userId, orderId }: { token: string; userId: string; o
           <button type="button" className={secondaryButton} disabled={busy} onClick={() => setConfirmCancel(true)}>Hủy đơn</button>
         )}
       </div>
-      {expired && order.state === 'AWAITING_PAYMENT' && <p className="mt-2 text-sm text-[#B42318]">Đã hết thời gian giữ chỗ, đang chờ hệ thống cập nhật đơn.</p>}
+      {expired && !underReview && order.state === 'AWAITING_PAYMENT' && <p className="mt-2 text-sm text-[#B42318]">Đã hết thời gian giữ chỗ, đang chờ hệ thống cập nhật đơn.</p>}
 
       {confirmCancel && canCancelBeforePayment(order.state) && !underReview && (
         <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl border border-[#F5C26B] bg-[#FFF4E5] p-4" role="alertdialog" aria-label="Xác nhận hủy đơn">
