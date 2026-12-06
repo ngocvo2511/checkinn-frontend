@@ -47,8 +47,15 @@ export type PointsState = typeof POINTS_STATES[number];
 
 export const ATTENTION_REASONS = [
   'COMPENSATION_STUCK', 'CONFIRM_STUCK', 'REFUND_FAILED', 'REFUND_REVIEW_REQUIRED', 'PAYMENT_REVIEW_REQUIRED',
+  'GUEST_CANCEL_STUCK', 'PROVIDER_CANCELLED_WHILE_CONFIRMING', 'LOYALTY_REVIEW_REQUIRED',
 ] as const;
 export type AttentionReason = typeof ATTENTION_REASONS[number];
+
+export const PAYMENT_RESOLUTIONS = ['CONFIRM_PAID', 'REFUND'] as const;
+export type PaymentResolution = typeof PAYMENT_RESOLUTIONS[number];
+
+export const LOYALTY_COMMAND_KINDS = ['RESERVE', 'COMMIT', 'RELEASE', 'EARN', 'RETURN'] as const;
+export type LoyaltyCommandKind = typeof LOYALTY_COMMAND_KINDS[number];
 
 export const QUOTE_BLOCK_REASONS = ['SERVICE_STARTED', 'NOT_CANCELLABLE', 'NOT_CONFIRMED'] as const;
 export type QuoteBlockReason = typeof QUOTE_BLOCK_REASONS[number];
@@ -133,6 +140,8 @@ export interface OrderRefund {
   reason: RefundReason;
   state: RefundState;
   externalRef: string | null;
+  /** Missing from servers older than A7. */
+  executionNo?: number;
   createdAt: string;
   completedAt: string | null;
 }
@@ -259,6 +268,8 @@ export interface AdminRefundItem {
   externalRef: string | null;
   failureReason: string | null;
   payment: AdminRefundPayment;
+  /** Missing from servers older than A7. */
+  executionNo?: number;
   createdAt: string;
   decidedAt: string | null;
   decidedBy: string | null;
@@ -275,4 +286,54 @@ export interface AdminAttentionOrder {
   refundedAmount: number;
   openRefundAmount: number;
   updatedAt: string;
+}
+
+export interface AdminPaymentResolutionInput {
+  resolution: PaymentResolution;
+  note: string;
+}
+
+export interface AdminPaymentResolution {
+  orderId: string;
+  paymentId: string;
+  resolution: PaymentResolution;
+  note: string;
+  refundId: string | null;
+  resolvedAt: string;
+  resolvedBy: string;
+  paymentState: PaymentState;
+  late: boolean;
+  orderState: OrderState;
+  reviewCleared: boolean;
+}
+
+export interface AdminRefundExecution {
+  refundId: string;
+  orderId: string;
+  legId: string | null;
+  amount: number;
+  currency: 'VND';
+  reason: RefundReason;
+  state: RefundState;
+  executionNo: number;
+  previousFailure: string | null;
+  reexecutedAt: string;
+  reexecutedBy: string;
+  reviewCleared: boolean;
+}
+
+export interface AdminLoyaltyCommand {
+  commandId: string;
+  kind: LoyaltyCommandKind;
+  legId: string | null;
+  refundId: string | null;
+  points: number;
+  attempts: number;
+  lastError: string | null;
+}
+
+export interface AdminLoyaltyRedrive {
+  orderId: string;
+  commands: AdminLoyaltyCommand[];
+  reviewCleared: boolean;
 }

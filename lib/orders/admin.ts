@@ -6,6 +6,9 @@ export const ATTENTION_TEXT: Record<AttentionReason, string> = {
   REFUND_FAILED: 'Hoàn tiền thất bại',
   REFUND_REVIEW_REQUIRED: 'Hoàn tiền cần kiểm tra',
   PAYMENT_REVIEW_REQUIRED: 'Thanh toán cần kiểm tra',
+  GUEST_CANCEL_STUCK: 'Khách hủy dịch vụ nhưng chưa hủy được',
+  PROVIDER_CANCELLED_WHILE_CONFIRMING: 'Nhà cung cấp hủy khi đang xác nhận',
+  LOYALTY_REVIEW_REQUIRED: 'Lệnh điểm thưởng cần kiểm tra',
 };
 
 export const MANUAL_REFUND_TEXT: Record<ManualRefundState, string> = { PENDING: 'Chờ xử lý', SUCCEEDED: 'Đã hoàn', FAILED: 'Thất bại' };

@@ -166,3 +166,78 @@ test('admin refund queue items are validated', async () => {
     await assert.rejects(orderApi.admin.markRefundSucceeded('tok', 'q1', 'FT123'), e => e.code === 'INVALID_RESPONSE');
   });
 });
+
+test('admin attention accepts the T7d reasons and rejects unknown ones', async () => {
+  const row = (reasons) => ({ orderId: 'o1', ownerUserId: 'u1', title: 'Sa Pa', state: 'CONFIRMED', reasons,
+    reviewReason: null, netAmount: 100, refundedAmount: 0, openRefundAmount: 0, updatedAt: T });
+  const page = (reasons) => json(200, { items: [row(reasons)], page: 0, size: 20, totalItems: 1 });
+  await mocked(page(['GUEST_CANCEL_STUCK', 'PROVIDER_CANCELLED_WHILE_CONFIRMING', 'LOYALTY_REVIEW_REQUIRED']), async () => {
+    assert.equal((await orderApi.admin.attention('tok')).items[0].reasons.length, 3);
+  });
+  await mocked(page(['SOMETHING_NEW']), async () => {
+    await assert.rejects(orderApi.admin.attention('tok'), e => e.code === 'INVALID_RESPONSE');
+  });
+});
+
+test('admin refund items accept an optional execution number', async () => {
+  const item = (extra) => ({ requestId: 'q1', refundId: 'r1', orderId: 'o1', legId: null, ownerUserId: 'u1', amount: 100,
+    currency: 'VND', reason: 'GUEST_CANCEL', state: 'FAILED', refundState: 'FAILED', externalRef: null, failureReason: 'x',
+    payment: { paymentId: 'p1', paidAt: T, amount: 100, providerTransactionNo: null }, createdAt: T, decidedAt: T, decidedBy: 'a1',
+    ...extra });
+  await mocked(json(200, item({ executionNo: 2 })), async () => {
+    assert.equal((await orderApi.admin.markRefundFailed('tok', 'q1', 'x')).executionNo, 2);
+  });
+  await mocked(json(200, item({})), async () => {
+    assert.equal((await orderApi.admin.markRefundFailed('tok', 'q1', 'x')).executionNo, undefined);
+  });
+  await mocked(json(200, item({ executionNo: 0 })), async () => {
+    await assert.rejects(orderApi.admin.markRefundFailed('tok', 'q1', 'x'), e => e.code === 'INVALID_RESPONSE');
+  });
+});
+
+test('admin resolves a payment under review', async () => {
+  const body = { orderId: 'o1', paymentId: 'p1', resolution: 'REFUND', note: 'duplicate capture', refundId: 'r9',
+    resolvedAt: T, resolvedBy: 'a1', paymentState: 'SUCCEEDED', late: true, orderState: 'AWAITING_PAYMENT', reviewCleared: true };
+  let url; let sent;
+  await mocked(async (u, init) => { url = String(u); sent = JSON.parse(init.body); return json(200, body)(); }, async () => {
+    const result = await orderApi.admin.resolvePayment('tok', 'o1', 'p1', { resolution: 'REFUND', note: 'duplicate capture' });
+    assert.equal(result.refundId, 'r9');
+  });
+  assert.match(url, /\/api\/admin\/orders\/o1\/payments\/p1\/resolve$/);
+  assert.deepEqual(sent, { resolution: 'REFUND', note: 'duplicate capture' });
+  await mocked(json(200, { ...body, resolution: 'DISMISS' }), async () => {
+    await assert.rejects(orderApi.admin.resolvePayment('tok', 'o1', 'p1', { resolution: 'REFUND', note: 'x' }),
+      e => e.code === 'INVALID_RESPONSE');
+  });
+  await mocked(json(409, { status: 409, error: 'PAYMENT_ALREADY_RESOLVED', message: 'x' }), async () => {
+    await assert.rejects(orderApi.admin.resolvePayment('tok', 'o1', 'p1', { resolution: 'CONFIRM_PAID', note: 'x' }),
+      e => e.status === 409 && e.serverCode === 'PAYMENT_ALREADY_RESOLVED');
+  });
+});
+
+test('admin re-executes a failed refund', async () => {
+  const body = { refundId: 'r1', orderId: 'o1', legId: 'l1', amount: 100, currency: 'VND', reason: 'GUEST_CANCEL',
+    state: 'REQUESTED', executionNo: 2, previousFailure: 'bank rejected', reexecutedAt: T, reexecutedBy: 'a1', reviewCleared: false };
+  let url; let sent;
+  await mocked(async (u, init) => { url = String(u); sent = JSON.parse(init.body); return json(200, body)(); }, async () => {
+    assert.equal((await orderApi.admin.reexecuteRefund('tok', 'o1', 'r1', 1)).executionNo, 2);
+  });
+  assert.match(url, /\/api\/admin\/orders\/o1\/refunds\/r1\/re-execute$/);
+  assert.deepEqual(sent, { executionNo: 1 });
+  await mocked(json(200, { ...body, executionNo: 0 }), async () => {
+    await assert.rejects(orderApi.admin.reexecuteRefund('tok', 'o1', 'r1', 1), e => e.code === 'INVALID_RESPONSE');
+  });
+});
+
+test('admin re-drives loyalty commands', async () => {
+  const command = (kind) => ({ commandId: 'c1', kind, legId: null, refundId: 'r1', points: 120, attempts: 0, lastError: null });
+  let url;
+  await mocked(async (u) => { url = String(u); return json(200, { orderId: 'o1', commands: [command('RETURN')], reviewCleared: true })(); },
+    async () => {
+      assert.equal((await orderApi.admin.redriveLoyalty('tok', 'o1')).commands[0].kind, 'RETURN');
+    });
+  assert.match(url, /\/api\/admin\/orders\/o1\/loyalty\/redrive$/);
+  await mocked(json(200, { orderId: 'o1', commands: [command('BURN')], reviewCleared: true }), async () => {
+    await assert.rejects(orderApi.admin.redriveLoyalty('tok', 'o1'), e => e.code === 'INVALID_RESPONSE');
+  });
+});
