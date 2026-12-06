@@ -7,7 +7,7 @@ import { ArrowLeft } from 'lucide-react';
 import { orderApi } from '@/lib/api/orders';
 import { formatVnd, TravelApiError } from '@/lib/api/travel-request';
 import {
-  canCancelBeforePayment, currentLegs, nextPollDelay, pollFailure, safePaymentUrl,
+  canCancelBeforePayment, currentLegs, isPaymentUnderReview, nextPollDelay, PAYMENT_REVIEW_NOTICE, pollFailure, safePaymentUrl,
 } from '@/lib/trips/flow';
 import { orderHref } from '@/lib/orders/detail';
 import { loginHref } from '@/lib/community/login';
@@ -121,7 +121,8 @@ function Checkout({ token, userId, orderId }: { token: string; userId: string; o
   const pendingLegs = legs.filter(l => l.state === 'PENDING').length;
   const heldLegs = legs.filter(l => l.state === 'HELD').length;
   const counting = ['HOLDING', 'NEEDS_REPLACEMENT', 'AWAITING_PAYMENT'].includes(order.state);
-  const payable = order.state === 'AWAITING_PAYMENT' && !legs.some(l => l.pendingAction !== null);
+  const underReview = isPaymentUnderReview(order);
+  const payable = order.state === 'AWAITING_PAYMENT' && !underReview && !legs.some(l => l.pendingAction !== null);
   const final = ['EXPIRED', 'CANCELLED', 'FAILED'].includes(order.state);
   const expired = counting && order.expiresAt !== null && Date.parse(order.expiresAt) <= now;
 
@@ -130,7 +131,7 @@ function Checkout({ token, userId, orderId }: { token: string; userId: string; o
       <Link href={order.tripId ? `/trips/${order.tripId}` : '/trips'} className="inline-flex items-center gap-1 text-sm text-[#0057FF]"><ArrowLeft className="h-4 w-4" />Về lịch trình</Link>
       <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
         <h1 className="text-2xl font-semibold">{order.title}</h1>
-        {counting && <Countdown expiresAt={order.expiresAt} now={now} />}
+        {counting && !underReview && <Countdown expiresAt={order.expiresAt} now={now} />}
       </div>
 
       {notice && (
@@ -138,6 +139,12 @@ function Checkout({ token, userId, orderId }: { token: string; userId: string; o
           <p className="font-semibold">{notice.title}</p>
           <p className="text-sm">{notice.detail}</p>
           {order.state === 'HOLDING' && <p className="mt-1 text-sm">Đã giữ {heldLegs}/{legs.length} dịch vụ{pendingLegs > 0 ? `, ${pendingLegs} đang xử lý` : ''}.</p>}
+        </div>
+      )}
+      {underReview && (
+        <div className="mt-3 rounded-2xl bg-[#FFF4E5] px-4 py-3 text-[#9A5B00]" role="status" data-testid="payment-review-notice">
+          <p className="font-semibold">{PAYMENT_REVIEW_NOTICE.title}</p>
+          <p className="text-sm">{PAYMENT_REVIEW_NOTICE.detail}</p>
         </div>
       )}
       <div className="mt-3 space-y-2"><ErrorNote message={loadError} /><ErrorNote message={actionError} /></div>
@@ -150,7 +157,7 @@ function Checkout({ token, userId, orderId }: { token: string; userId: string; o
         ))}
       </ul>
 
-      {(order.state === 'AWAITING_PAYMENT' || order.state === 'NEEDS_REPLACEMENT') && order.grossAmount > 0 && (
+      {(order.state === 'AWAITING_PAYMENT' || order.state === 'NEEDS_REPLACEMENT') && order.grossAmount > 0 && !underReview && (
         <div className="mt-4">
           <PointsPanel order={order} userId={userId} busy={busy || expired} canApply={order.state === 'AWAITING_PAYMENT'}
             onApply={points => act(() => orderApi.applyPoints(token, order.id, points))}
@@ -165,19 +172,19 @@ function Checkout({ token, userId, orderId }: { token: string; userId: string; o
       </section>
 
       <div className="mt-4 flex flex-wrap gap-3">
-        {order.state === 'AWAITING_PAYMENT' && (
+        {order.state === 'AWAITING_PAYMENT' && !underReview && (
           <button type="button" className={primaryButton} disabled={busy || !payable || expired} onClick={pay}>Thanh toán qua VNPay</button>
         )}
         {final && order.tripId && <Link href={`/trips/${order.tripId}`} className={primaryButton}>Quay lại lịch trình để đặt lại</Link>}
         {!canCancelBeforePayment(order.state) && <Link href={orderHref(order)} className={secondaryButton}>Xem chi tiết đơn</Link>}
         {(order.state === 'CONFIRMED' || order.state === 'PARTIALLY_CONFIRMED') && <Link href="/trips" className={secondaryButton}>Chuyến đi của tôi</Link>}
-        {canCancelBeforePayment(order.state) && !confirmCancel && (
+        {canCancelBeforePayment(order.state) && !underReview && !confirmCancel && (
           <button type="button" className={secondaryButton} disabled={busy} onClick={() => setConfirmCancel(true)}>Hủy đơn</button>
         )}
       </div>
-      {expired && order.state === 'AWAITING_PAYMENT' && <p className="mt-2 text-sm text-[#B42318]">Đã hết thời gian giữ chỗ, đang chờ hệ thống cập nhật đơn.</p>}
+      {expired && !underReview && order.state === 'AWAITING_PAYMENT' && <p className="mt-2 text-sm text-[#B42318]">Đã hết thời gian giữ chỗ, đang chờ hệ thống cập nhật đơn.</p>}
 
-      {confirmCancel && canCancelBeforePayment(order.state) && (
+      {confirmCancel && canCancelBeforePayment(order.state) && !underReview && (
         <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl border border-[#F5C26B] bg-[#FFF4E5] p-4" role="alertdialog" aria-label="Xác nhận hủy đơn">
           <p className="flex-1 text-sm">Hủy đơn sẽ nhả toàn bộ chỗ đang giữ và hoàn điểm đã dùng. Bạn chưa bị trừ tiền.</p>
           <button type="button" className={primaryButton} disabled={busy}

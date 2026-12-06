@@ -68,6 +68,15 @@ export const isFinalOrder = (state: OrderState): boolean => FINAL_ORDER_STATES.i
 export const canCancelBeforePayment = (state: OrderState): boolean =>
   state === 'HOLDING' || state === 'NEEDS_REPLACEMENT' || state === 'AWAITING_PAYMENT';
 
+/** A captured payment parked for support: the backend refuses further payment, points and cancel calls with 409 PAYMENT_IN_PROGRESS. */
+export const isPaymentUnderReview = (order: Pick<OrderDetail, 'state' | 'payments'>): boolean =>
+  canCancelBeforePayment(order.state) && order.payments.some(p => p.state === 'REVIEW_REQUIRED');
+
+export const PAYMENT_REVIEW_NOTICE = {
+  title: 'Đã nhận thanh toán, đang được kiểm tra',
+  detail: 'Chúng tôi đã nhận được thanh toán của bạn và đội hỗ trợ đang kiểm tra. Bạn không cần thanh toán thêm; vui lòng liên hệ hỗ trợ nếu cần.',
+} as const;
+
 export function remainingMs(expiresAt: string | null, now: number): number | null {
   if (!expiresAt) return null;
   const at = Date.parse(expiresAt);
