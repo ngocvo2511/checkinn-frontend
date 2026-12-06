@@ -14,7 +14,7 @@ export const REFUND_STATE_TEXT: Record<RefundState, string> = {
 
 export const REFUND_REASON_TEXT: Record<RefundReason, string> = {
   GUEST_CANCEL: 'Bạn hủy dịch vụ', PROVIDER_CANCELLED: 'Nhà cung cấp hủy', COMPENSATION: 'Hủy đơn do dịch vụ bắt buộc thất bại',
-  CONFIRM_FAILED: 'Dịch vụ không xác nhận được', LATE_PAYMENT: 'Thanh toán sau hạn giữ chỗ',
+  CONFIRM_FAILED: 'Dịch vụ không xác nhận được', LATE_PAYMENT: 'Hoàn lại khoản thanh toán sau hạn giữ chỗ hoặc đang kiểm tra',
 };
 
 export const QUOTE_BLOCK_TEXT: Record<typeof QUOTE_BLOCK_REASONS[number], string> = {
@@ -31,15 +31,23 @@ export const TRANSITION_TEXT: Record<string, string> = {
   OPTIONAL_CONFIRM_FAILED: 'Dịch vụ không bắt buộc không xác nhận được', REQUIRED_CONFIRM_FAILED: 'Dịch vụ bắt buộc không xác nhận được',
   RELEASED: 'Đã nhả chỗ', GUEST_CANCELLED: 'Bạn đã hủy dịch vụ', COMPENSATION_CANCELLED: 'Hủy do hoàn tiền toàn đơn',
   PROVIDER_CANCELLED: 'Nhà cung cấp đã hủy', REFUNDS_COMPLETED: 'Đã hoàn tất hoàn tiền', ADMIN_REVIEW: 'Đang được hỗ trợ kiểm tra',
+  ADMIN_PAYMENT_CONFIRMED: 'Thanh toán đã được xác nhận', ADMIN_PAYMENT_REFUNDED: 'Thanh toán đã được hoàn lại',
+  ADMIN_REFUND_REEXECUTED: 'Hoàn tiền đang được xử lý lại', ADMIN_LOYALTY_REDRIVEN: 'Điểm thưởng đang được xử lý lại',
+  ADMIN_ATTENTION_ACKNOWLEDGED: 'Hỗ trợ đã ghi nhận',
 };
 
 export type Voice = 'GUEST' | 'ADMIN';
 
 const ADMIN_TRANSITION_TEXT: Record<string, string> = {
   OWNER_CANCELLED: 'Khách đã hủy đơn', GUEST_CANCELLED: 'Khách đã hủy dịch vụ', ADMIN_REVIEW: 'Đang chờ kiểm tra',
+  LATE_PAYMENT: 'Thanh toán sau hạn hoặc hoàn tiền sau kiểm tra', ADMIN_PAYMENT_CONFIRMED: 'Quản trị viên xác nhận thanh toán',
+  ADMIN_PAYMENT_REFUNDED: 'Quản trị viên hoàn tiền thanh toán', ADMIN_REFUND_REEXECUTED: 'Quản trị viên chạy lại hoàn tiền',
+  ADMIN_LOYALTY_REDRIVEN: 'Quản trị viên chạy lại điểm thưởng', ADMIN_ATTENTION_ACKNOWLEDGED: 'Quản trị viên đã ghi nhận',
 };
 
-const ADMIN_REFUND_REASON_TEXT: Partial<Record<RefundReason, string>> = { GUEST_CANCEL: 'Khách hủy dịch vụ' };
+const ADMIN_REFUND_REASON_TEXT: Partial<Record<RefundReason, string>> = {
+  GUEST_CANCEL: 'Khách hủy dịch vụ', LATE_PAYMENT: 'Thanh toán sau hạn hoặc hoàn tiền sau kiểm tra',
+};
 
 export const transitionText = (reason: string, voice: Voice = 'GUEST'): string =>
   (voice === 'ADMIN' ? ADMIN_TRANSITION_TEXT[reason] : undefined) ?? TRANSITION_TEXT[reason] ?? 'Cập nhật trạng thái';

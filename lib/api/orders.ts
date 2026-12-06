@@ -1,10 +1,11 @@
 import type {
-  AdminAttentionOrder, AdminRefundItem, CancelInput, CheckoutInput, LegReplacement, LegType, ManualRefundState,
+  AdminAttentionAck, AdminAttentionOrder, AdminLoyaltyRedrive, AdminPaymentResolution, AdminPaymentResolutionInput, AdminRefundExecution,
+  AdminRefundItem, CancelInput, CheckoutInput, LegReplacement, LegType, ManualRefundState,
   OrderDetail, OrderLeg, OrderState, OrderSummary, RefundQuote, VnPayPaymentStart, VnPayReturnResult,
 } from '../../types/order.ts';
 import {
-  ATTENTION_REASONS, CANCEL_INITIATORS, LEG_FAILURE_CODES, LEG_STATES, LEG_TYPES, MANUAL_REFUND_STATES, ORDER_STATES,
-  PAYMENT_STATES, PENDING_ACTIONS, POINTS_STATES, QUOTE_BLOCK_REASONS, REFUND_REASONS, REFUND_STATES,
+  ATTENTION_REASONS, CANCEL_INITIATORS, LEG_FAILURE_CODES, LEG_STATES, LEG_TYPES, LOYALTY_COMMAND_KINDS,
+  MANUAL_REFUND_STATES, ORDER_STATES, PAYMENT_RESOLUTIONS, PAYMENT_STATES, PENDING_ACTIONS, POINTS_STATES, QUOTE_BLOCK_REASONS, REFUND_REASONS, REFUND_STATES,
 } from '../../types/order.ts';
 import type { Page } from '../../types/travel.ts';
 import { isCount, isObject, isPage, isText, query, travelRequest } from './travel-request.ts';
@@ -37,6 +38,14 @@ export const ORDER_MESSAGES: Record<string, string> = {
   REFUND_ALREADY_DECIDED: 'Yêu cầu đã được xử lý bởi người khác.',
   INVALID_CALLBACK: 'Kết quả thanh toán không hợp lệ.',
   PAYMENT_NOT_FOUND: 'Không tìm thấy lượt thanh toán.',
+  PAYMENT_NOT_UNDER_REVIEW: 'Khoản thanh toán này không còn chờ kiểm tra.',
+  PAYMENT_ALREADY_RESOLVED: 'Khoản thanh toán đã được xử lý theo cách khác.',
+  PAYMENT_NOT_CAPTURED: 'Cổng thanh toán chưa ghi nhận thu tiền nên không thể xác nhận đã thanh toán.',
+  PAYMENT_AMOUNT_MISMATCH: 'Số tiền thanh toán không khớp nên chỉ có thể hoàn tiền.',
+  REFUND_NOT_FAILED: 'Chỉ có thể thực hiện lại khoản hoàn tiền đã thất bại.',
+  REFUND_EXECUTION_CHANGED: 'Khoản hoàn tiền đã thay đổi. Hãy tải lại rồi thử lại.',
+  NOTHING_TO_ACKNOWLEDGE: 'Đơn không còn vấn đề nào cần xác nhận đã xem.',
+  ATTENTION_ALREADY_ACKNOWLEDGED: 'Đơn đã được xác nhận đã xem với ghi chú khác.',
 };
 
 const orders = travelRequest('/api/orders', ORDER_MESSAGES);
@@ -46,6 +55,8 @@ const oneOf = <T extends string>(values: readonly T[]) => (v: unknown): v is T =
 const nullableOneOf = <T extends string>(values: readonly T[]) => (v: unknown) => v === null || values.includes(v as T);
 const isOrderState = oneOf<OrderState>(ORDER_STATES);
 const isMoney = isCount;
+const isExecutionNo = (v: unknown) => isCount(v) && (v as number) >= 1;
+const isOptionalExecutionNo = (v: unknown) => v === undefined || isExecutionNo(v);
 const isNullableObject = (check: (v: unknown) => boolean) => (v: unknown) => v === null || check(v);
 const listOfAll = (check: (v: unknown) => boolean) => (v: unknown) => Array.isArray(v) && v.every(check);
 
@@ -81,7 +92,8 @@ const isPayment = (v: unknown) => isObject(v) && isText(v.id) && oneOf(PAYMENT_S
 
 const isRefund = (v: unknown) => isObject(v) && isText(v.id) && isNullableText(v.legId) && isMoney(v.amount)
   && isCount(v.pointsReturned) && oneOf(REFUND_REASONS)(v.reason) && oneOf(REFUND_STATES)(v.state)
-  && isNullableText(v.externalRef) && isText(v.createdAt) && isNullableText(v.completedAt);
+  && isNullableText(v.externalRef) && isOptionalExecutionNo(v.executionNo) && isText(v.createdAt)
+  && isNullableText(v.completedAt);
 
 const isTransition = (v: unknown) => isObject(v) && (v.entity === 'ORDER' || v.entity === 'LEG')
   && (v.entity === 'LEG' ? isText(v.legId) : v.legId === null)
@@ -125,7 +137,7 @@ export const isAdminRefundItem = (v: unknown): v is AdminRefundItem => isObject(
   && v.currency === 'VND' && oneOf(REFUND_REASONS)(v.reason) && oneOf(MANUAL_REFUND_STATES)(v.state)
   && oneOf(REFUND_STATES)(v.refundState) && isNullableText(v.externalRef) && isNullableText(v.failureReason)
   && isObject(v.payment) && isText(v.payment.paymentId) && isNullableText(v.payment.paidAt) && isMoney(v.payment.amount)
-  && isNullableText(v.payment.providerTransactionNo)
+  && isNullableText(v.payment.providerTransactionNo) && isOptionalExecutionNo(v.executionNo)
   && isText(v.createdAt) && isNullableText(v.decidedAt) && isNullableText(v.decidedBy);
 
 export const isAdminAttentionOrder = (v: unknown): v is AdminAttentionOrder => isObject(v) && isText(v.orderId)
@@ -133,6 +145,31 @@ export const isAdminAttentionOrder = (v: unknown): v is AdminAttentionOrder => i
   && Array.isArray(v.reasons) && v.reasons.length > 0 && v.reasons.every(oneOf(ATTENTION_REASONS))
   && isNullableText(v.reviewReason) && isMoney(v.netAmount) && isMoney(v.refundedAmount) && isMoney(v.openRefundAmount)
   && isText(v.updatedAt);
+
+export const isAdminPaymentResolution = (v: unknown): v is AdminPaymentResolution => isObject(v) && isText(v.orderId)
+  && isText(v.paymentId) && oneOf(PAYMENT_RESOLUTIONS)(v.resolution) && isText(v.note) && isNullableText(v.refundId)
+  && isText(v.resolvedAt) && isText(v.resolvedBy) && oneOf(PAYMENT_STATES)(v.paymentState)
+  && typeof v.late === 'boolean' && isOrderState(v.orderState) && typeof v.reviewCleared === 'boolean';
+
+export const isAdminRefundExecution = (v: unknown): v is AdminRefundExecution => isObject(v) && isText(v.refundId)
+  && isText(v.orderId) && isNullableText(v.legId) && isMoney(v.amount) && v.currency === 'VND'
+  && oneOf(REFUND_REASONS)(v.reason) && oneOf(REFUND_STATES)(v.state) && isExecutionNo(v.executionNo)
+  && isNullableText(v.previousFailure) && isText(v.reexecutedAt) && isText(v.reexecutedBy)
+  && typeof v.reviewCleared === 'boolean';
+
+const isLoyaltyCommand = (v: unknown) => isObject(v) && isText(v.commandId) && oneOf(LOYALTY_COMMAND_KINDS)(v.kind)
+  && isNullableText(v.legId) && isNullableText(v.refundId) && isCount(v.points) && isCount(v.attempts)
+  && isNullableText(v.lastError);
+
+export const isAdminLoyaltyRedrive = (v: unknown): v is AdminLoyaltyRedrive => isObject(v) && isText(v.orderId)
+  && listOfAll(isLoyaltyCommand)(v.commands) && typeof v.reviewCleared === 'boolean';
+
+const ACKNOWLEDGEABLE_REASONS = ['PROVIDER_CANCELLED_WHILE_CONFIRMING', 'GUEST_CANCEL_STUCK'] as const;
+
+export const isAdminAttentionAck = (v: unknown): v is AdminAttentionAck => isObject(v) && isText(v.orderId)
+  && Array.isArray(v.acknowledged) && v.acknowledged.length > 0 && v.acknowledged.every(oneOf(ACKNOWLEDGEABLE_REASONS))
+  && listOfAll(isText)(v.legIds) && isText(v.note) && isText(v.acknowledgedAt) && isText(v.acknowledgedBy)
+  && typeof v.reviewCleared === 'boolean';
 
 /** One key per checkout attempt: keep it while retrying the same submission so the server returns the same order. */
 export function newIdempotencyKey(): string {
@@ -184,5 +221,16 @@ export const orderApi = {
       admin.call<AdminRefundItem>(`/refunds${id(requestId)}/fail`, { token, method: 'POST', json: { reason } }, isAdminRefundItem),
     attention: (token: string, page = 0, size = 20) =>
       admin.call<Page<AdminAttentionOrder>>(`/attention${query({ page, size })}`, { token }, isPage<AdminAttentionOrder>(isAdminAttentionOrder)),
+    resolvePayment: (token: string, orderId: string, paymentId: string, input: AdminPaymentResolutionInput) =>
+      admin.call<AdminPaymentResolution>(`${id(orderId)}/payments${id(paymentId)}/resolve`, { token, method: 'POST', json: input },
+        isAdminPaymentResolution),
+    reexecuteRefund: (token: string, orderId: string, refundId: string, executionNo: number) =>
+      admin.call<AdminRefundExecution>(`${id(orderId)}/refunds${id(refundId)}/re-execute`,
+        { token, method: 'POST', json: { executionNo } }, isAdminRefundExecution),
+    redriveLoyalty: (token: string, orderId: string) =>
+      admin.call<AdminLoyaltyRedrive>(`${id(orderId)}/loyalty/redrive`, { token, method: 'POST' }, isAdminLoyaltyRedrive),
+    acknowledgeAttention: (token: string, orderId: string, note: string) =>
+      admin.call<AdminAttentionAck>(`${id(orderId)}/attention/acknowledge`, { token, method: 'POST', json: { note } },
+        isAdminAttentionAck),
   },
 };
