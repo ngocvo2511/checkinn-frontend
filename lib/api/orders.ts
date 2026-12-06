@@ -26,7 +26,7 @@ export const ORDER_MESSAGES: Record<string, string> = {
   NO_LEGS_LEFT: 'Đơn phải còn ít nhất một dịch vụ. Hãy hủy đơn nếu không muốn tiếp tục.',
   ORDER_EXPIRED: 'Đơn đã hết thời gian giữ chỗ.',
   ORDER_NOT_AWAITING_PAYMENT: 'Chỉ có thể dùng điểm khi đơn đang chờ thanh toán.',
-  PAYMENT_IN_PROGRESS: 'Đang có một lượt thanh toán mở. Hãy hoàn tất hoặc chờ lượt đó hết hạn.',
+  PAYMENT_IN_PROGRESS: 'Đơn đang có một khoản thanh toán chưa xử lý xong (đang mở hoặc đang được kiểm tra). Hãy tải lại đơn để xem trạng thái mới nhất.',
   INSUFFICIENT_POINTS: 'Số điểm khả dụng không đủ.',
   POINTS_RECONCILIATION_REQUIRED: 'Tài khoản điểm cần được đối soát trước khi sử dụng. Vui lòng liên hệ hỗ trợ.',
   ORDER_NOT_PAYABLE: 'Đơn chưa sẵn sàng để thanh toán.',

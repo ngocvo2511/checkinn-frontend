@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addDays, awaitingServerExpiry, canCancelBeforePayment, canReplace, checkoutItemIds, createCheckoutAttempt, currentLegs, datesBetween,
+  addDays, awaitingServerExpiry, isPaymentUnderReview, canCancelBeforePayment, canReplace, checkoutItemIds, createCheckoutAttempt, currentLegs, datesBetween,
   defaultRequired, dropBlock, formatCountdown, isLatePayment, moveId, nextPollDelay, pollFailure, remainingMs, safePaymentUrl, shouldPollOrder,
 } from '../lib/trips/flow.ts';
 
@@ -130,4 +130,12 @@ test('a success on an order that is already expired, cancelled or refunded is a 
   assert.equal(isLatePayment('SUCCEEDED', 'REFUNDED'), true);
   assert.equal(isLatePayment('SUCCEEDED', 'PAID'), false);
   assert.equal(isLatePayment('FAILED', 'EXPIRED'), false);
+});
+
+test('a REVIEW_REQUIRED payment on a pre-payment order is detected as under review', () => {
+  const pay = state => ({ payments: [{ state: 'SUCCEEDED' }, { state }] });
+  for (const state of ['HOLDING', 'NEEDS_REPLACEMENT', 'AWAITING_PAYMENT']) assert.equal(isPaymentUnderReview({ state, ...pay('REVIEW_REQUIRED') }), true, state);
+  assert.equal(isPaymentUnderReview({ state: 'AWAITING_PAYMENT', ...pay('OPEN') }), false);
+  assert.equal(isPaymentUnderReview({ state: 'AWAITING_PAYMENT', payments: [] }), false);
+  assert.equal(isPaymentUnderReview({ state: 'CONFIRMED', ...pay('REVIEW_REQUIRED') }), false);
 });

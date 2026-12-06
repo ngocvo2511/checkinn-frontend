@@ -7,7 +7,7 @@ import { ArrowLeft } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { orderApi } from '@/lib/api/orders';
 import { TravelApiError } from '@/lib/api/travel-request';
-import { pollFailure } from '@/lib/trips/flow';
+import { isPaymentUnderReview, PAYMENT_REVIEW_NOTICE, pollFailure } from '@/lib/trips/flow';
 import { canOfferLegCancel, canOfferOrderCancel, nextDetailPollDelay } from '@/lib/orders/detail';
 import { loginHref } from '@/lib/community/login';
 import type { OrderDetail } from '@/types/order';
@@ -71,6 +71,7 @@ function Detail({ token, orderId }: { token: string; orderId: string }) {
   if (!order) return loadError ? <ErrorNote message={loadError} /> : <p className="text-sm text-[#656F81]">Đang tải đơn…</p>;
 
   const prePayment = ['HOLDING', 'NEEDS_REPLACEMENT', 'AWAITING_PAYMENT'].includes(order.state);
+  const underReview = isPaymentUnderReview(order);
   const done = (updated: OrderDetail) => { setOrder(updated); setCancelling(null); setPoll(p => p + 1); };
 
   return (
@@ -84,7 +85,13 @@ function Detail({ token, orderId }: { token: string; orderId: string }) {
           <Link href={`/admin/orders/${encodeURIComponent(order.id)}`} className={secondaryButton}>Mở trang quản trị</Link>
         </div>
       )}
-      {!isAdmin && prePayment && (
+      {!isAdmin && underReview && (
+        <div className="mt-3 rounded-2xl bg-[#FFF4E5] px-4 py-3 text-[#9A5B00]" role="status" data-testid="payment-review-notice">
+          <p className="font-semibold">{PAYMENT_REVIEW_NOTICE.title}</p>
+          <p className="text-sm">{PAYMENT_REVIEW_NOTICE.detail}</p>
+        </div>
+      )}
+      {!isAdmin && prePayment && !underReview && (
         <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl bg-[#FFF4E5] px-4 py-3 text-sm text-[#9A5B00]" role="status">
           <span className="flex-1">Đơn chưa thanh toán xong.</span>
           <Link href={`/orders/${encodeURIComponent(order.id)}/checkout`} className={primaryButton}>Tiếp tục đặt chỗ</Link>

@@ -59,7 +59,7 @@ export default function CancelPanel({ token, orderId, scope, onCancelled, onClos
         } catch (reload) { setError(errorText(reload)); onStale(); }
       } else {
         setError(errorText(e));
-        if (e instanceof TravelApiError && (e.serverCode === 'LEG_NOT_CANCELLABLE' || e.serverCode === 'ORDER_NOT_CANCELLABLE')) onStale();
+        if (e instanceof TravelApiError && (e.serverCode === 'LEG_NOT_CANCELLABLE' || e.serverCode === 'ORDER_NOT_CANCELLABLE' || e.serverCode === 'PAYMENT_IN_PROGRESS')) onStale();
       }
     } finally { setBusy(false); }
   }
