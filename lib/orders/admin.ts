@@ -45,6 +45,8 @@ export function validateAdminNote(input: string): RefundDecision {
   return { ok: true, value };
 }
 
+const ACKNOWLEDGEABLE_TRANSITIONS = ['GUEST_CANCEL_REFUSED', 'PROVIDER_CANCELLED_WHILE_CONFIRMING'];
+
 export interface AdminActionTargets {
   reviewPaymentIds: string[];
   failedRefunds: { id: string; executionNo: number }[];
@@ -53,11 +55,12 @@ export interface AdminActionTargets {
 }
 
 /** The detail DTO does not say which loyalty command or attention cause is open, so those actions follow needsReview and the server answers 409/no-op otherwise. */
-export function adminActionTargets(order: Pick<OrderDetail, 'payments' | 'refunds' | 'needsReview'>): AdminActionTargets {
+export function adminActionTargets(order: Pick<OrderDetail, 'payments' | 'refunds' | 'needsReview' | 'transitions'>): AdminActionTargets {
   return {
     reviewPaymentIds: order.payments.filter(p => p.state === 'REVIEW_REQUIRED').map(p => p.id),
     failedRefunds: order.refunds.filter(r => r.state === 'FAILED').map(r => ({ id: r.id, executionNo: r.executionNo ?? 1 })),
     canRedriveLoyalty: order.needsReview,
-    canAcknowledge: order.needsReview,
+    // A guest cancel refused by the provider leaves the order unflagged, so needsReview alone would hide A9.
+    canAcknowledge: order.needsReview || order.transitions.some(t => ACKNOWLEDGEABLE_TRANSITIONS.includes(t.reason)),
   };
 }

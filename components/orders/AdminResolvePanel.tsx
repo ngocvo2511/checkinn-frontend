@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { orderApi } from '@/lib/api/orders';
+import { formatVnd } from '@/lib/api/travel-request';
 import { adminActionTargets, PAYMENT_RESOLUTION_TEXT, validateAdminNote } from '@/lib/orders/admin';
 import { PAYMENT_RESOLUTIONS, type OrderDetail, type PaymentResolution } from '@/types/order';
 import { ErrorNote, errorText, inputClass, primaryButton, secondaryButton } from '@/components/travel/TravelShell';
@@ -19,7 +20,7 @@ export default function AdminResolvePanel({ order, token, onResolved }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
-  if (!targets.reviewPaymentIds.length && !targets.failedRefunds.length && !targets.canRedriveLoyalty) return null;
+  if (!targets.reviewPaymentIds.length && !targets.failedRefunds.length && !targets.canRedriveLoyalty && !targets.canAcknowledge) return null;
 
   async function run(work: (note: string) => Promise<string>, needsNote: boolean) {
     let text = '';
@@ -32,7 +33,9 @@ export default function AdminResolvePanel({ order, token, onResolved }: Props) {
     setError(null);
     setDone(null);
     try {
-      setDone(await work(text));
+      const message = await work(text);
+      if (!message) return;
+      setDone(message);
       setNote('');
       onResolved();
     } catch (e) {
@@ -60,6 +63,9 @@ export default function AdminResolvePanel({ order, token, onResolved }: Props) {
           {PAYMENT_RESOLUTIONS.map((resolution: PaymentResolution) => (
             <button key={resolution} type="button" disabled={busy} className={resolution === 'CONFIRM_PAID' ? primaryButton : secondaryButton}
               onClick={() => void run(async text => {
+                const payment = order.payments.find(p => p.id === paymentId);
+                const prompt = `${PAYMENT_RESOLUTION_TEXT[resolution]} cho khoản thanh toán ${payment ? formatVnd(payment.amount) : ''}? Thao tác không thể hoàn tác.`;
+                if (!window.confirm(prompt)) return '';
                 const r = await orderApi.admin.resolvePayment(token, order.id, paymentId, { resolution, note: text });
                 return `${PAYMENT_RESOLUTION_TEXT[resolution]} thành công.${cleared(r.reviewCleared)}`;
               }, true)}>
@@ -92,6 +98,11 @@ export default function AdminResolvePanel({ order, token, onResolved }: Props) {
             }, false)}>
             Chạy lại điểm thưởng
           </button>
+        </div>
+      )}
+
+      {targets.canAcknowledge && (
+        <div className="flex flex-wrap items-center gap-2" data-testid="acknowledge-attention">
           <button type="button" disabled={busy} className={secondaryButton}
             onClick={() => void run(async text => {
               const r = await orderApi.admin.acknowledgeAttention(token, order.id, text);

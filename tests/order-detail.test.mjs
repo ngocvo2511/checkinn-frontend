@@ -114,14 +114,18 @@ test('admin transition reasons and late-payment wording', () => {
 
 test('admin action targets follow payment, refund and review state', () => {
   const t = adminActionTargets({
-    needsReview: true,
+    needsReview: true, transitions: [],
     payments: [{ id: 'p1', state: 'REVIEW_REQUIRED' }, { id: 'p2', state: 'SUCCEEDED' }],
     refunds: [{ id: 'r1', state: 'FAILED', executionNo: 2 }, { id: 'r2', state: 'FAILED' }, { id: 'r3', state: 'SUCCEEDED' }],
   });
   assert.deepEqual(t.reviewPaymentIds, ['p1']);
   assert.deepEqual(t.failedRefunds, [{ id: 'r1', executionNo: 2 }, { id: 'r2', executionNo: 1 }]);
   assert.equal(t.canRedriveLoyalty, true);
-  assert.equal(adminActionTargets({ needsReview: false, payments: [], refunds: [] }).canRedriveLoyalty, false);
+  assert.equal(adminActionTargets({ needsReview: false, transitions: [], payments: [], refunds: [] }).canRedriveLoyalty, false);
+  const refused = adminActionTargets({ needsReview: false, transitions: [{ reason: 'GUEST_CANCEL_REFUSED' }], payments: [], refunds: [] });
+  assert.equal(refused.canAcknowledge, true);
+  assert.equal(refused.canRedriveLoyalty, false);
+  assert.equal(adminActionTargets({ needsReview: false, transitions: [], payments: [], refunds: [] }).canAcknowledge, false);
 });
 
 test('admin note validation', () => {
