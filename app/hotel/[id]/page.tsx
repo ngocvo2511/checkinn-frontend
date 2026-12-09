@@ -1664,7 +1664,6 @@ function LoginModal({ onClose, onSwitchToSignup }: { onClose: () => void; onSwit
         password,
       });
 
-      localStorage.setItem("token", response.token);
       await login(response);
 
       const role = response.role?.toLowerCase?.() || "";
@@ -1834,7 +1833,6 @@ function SignupModal({ onClose, onSwitchToLogin }: { onClose: () => void; onSwit
       
       if (response.verified) {
         if (!authResponse) throw new Error("Vui lòng đăng ký lại trước khi xác thực OTP.");
-        localStorage.setItem("token", authResponse.token);
         await login(authResponse);
         location.reload();
       } else {

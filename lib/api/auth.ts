@@ -9,6 +9,7 @@ export interface AuthResponse {
   fullName: string;
   role: string;
   emailVerified?: boolean;
+  expiresIn?: number;
 }
 
 export interface RegisterData {
@@ -27,6 +28,7 @@ export const authApi = {
   register: async (data: RegisterData): Promise<AuthResponse> => {
     const response = await bookingFetch(`${API_BASE_URL}/register`, {
       method: 'POST',
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
       },
@@ -52,6 +54,7 @@ export const authApi = {
   registerOwner: async (data: RegisterData): Promise<AuthResponse> => {
     const response = await bookingFetch(`${API_BASE_URL}/register-owner`, {
       method: 'POST',
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
       },
@@ -77,6 +80,7 @@ export const authApi = {
   login: async (data: LoginData): Promise<AuthResponse> => {
     const response = await bookingFetch(`${API_BASE_URL}/login`, {
       method: 'POST',
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
       },
@@ -101,12 +105,11 @@ export const authApi = {
     return response.json();
   },
 
-  logout: async (token: string): Promise<void> => {
+  logout: async (token?: string | null): Promise<void> => {
     const response = await bookingFetch(`${API_BASE_URL}/logout`, {
       method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${token}`,
-      },
+      credentials: 'include',
+      headers: token ? { 'Authorization': `Bearer ${token}` } : {},
     });
 
     if (!response.ok) {
