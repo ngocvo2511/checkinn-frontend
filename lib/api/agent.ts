@@ -11,17 +11,31 @@ export interface AgentCard {
   retrievedAt?: string | null; selectionOrdinal?: number | null;
 }
 export interface PendingOccupancy { confirmationType: 'OCCUPANCY'; adults: number; children: number; rooms: number }
+/** Model-proposed value the backend holds unconfirmed; never used for a READ until repeated through /confirmations. */
+export type PendingProposal = { confirmationType: 'STAY_DATES'; checkIn: string; checkOut: string }
+  | { confirmationType: 'DESTINATION'; cityName: string };
 export interface AgentConversation {
   conversationId: string; revision: number; status: string; outcome: string | null; message: string | null;
   criteria: Record<string, unknown> | null; missingCriteria: string[]; pendingClarification: string | null;
   pendingConfirmation: PendingOccupancy | null; selection: Record<string, unknown> | null;
   results: AgentCard[]; requiredActions: string[]; disclosures: string[]; errors: string[]; ingressGeneration: number | null;
+  /** Added in hybrid NLU; absent from older backends. */
+  pendingProposals?: PendingProposal[];
 }
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every(x => typeof x === 'string');
 const nullableText = (v: unknown) => v === null || typeof v === 'string';
 const integer = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
 export const validReference = (v: unknown): v is string => typeof v === 'string' && /^ref_[A-Za-z0-9_-]{32}$/.test(v);
+const civilDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
+const exactKeys = (v: Record<string, unknown>, keys: string[]) => Object.keys(v).length === keys.length && keys.every(k => k in v);
+export function validProposal(v: unknown): v is PendingProposal {
+  if (!object(v)) return false;
+  if (v.confirmationType === 'STAY_DATES') return exactKeys(v, ['confirmationType','checkIn','checkOut']) && civilDate(v.checkIn) && civilDate(v.checkOut) && v.checkIn < v.checkOut;
+  if (v.confirmationType === 'DESTINATION') return exactKeys(v, ['confirmationType','cityName']) && typeof v.cityName === 'string'
+    && v.cityName.trim().length > 0 && v.cityName.length <= 120;
+  return false;
+}
 const textFields = ['hotelId','roomTypeId','name','cityName','priceScope','availabilityScope','checkIn','checkOut','checkedAt','checkInTime','timeZone','policyScope','retrievedAt'];
 const numberFields = ['starRating','referencePrice','referenceTotalPerNight','quantity','availableRooms','capacityAdults','capacityChildren','totalReviews','averageRating','freeCancellationHours','selectionOrdinal'];
 export function parseConversation(value: unknown): AgentConversation {
@@ -36,6 +50,9 @@ export function parseConversation(value: unknown): AgentConversation {
   if (pending !== null && (!object(pending) || pending.confirmationType !== 'OCCUPANCY'
     || !integer(pending.adults) || pending.adults < 1 || pending.adults > 40
     || !integer(pending.children) || pending.children > 40 || !integer(pending.rooms) || pending.rooms < 1 || pending.rooms > 20)) return invalid();
+  const proposals = value.pendingProposals;
+  if (proposals !== undefined && (!Array.isArray(proposals) || proposals.length > 2 || !proposals.every(validProposal)
+    || new Set(proposals.map(p => (p as PendingProposal).confirmationType)).size !== proposals.length)) return invalid();
   for (const card of value.results) {
     if (!object(card) || typeof card.type !== 'string' || typeof card.source !== 'string'
       || !(card.reference == null || validReference(card.reference))
@@ -46,7 +63,12 @@ export function parseConversation(value: unknown): AgentConversation {
   return value as unknown as AgentConversation;
 }
 export type AgentCommand = { kind: 'messages'; message: string } | { kind: 'selections'; reference: string }
-  | { kind: 'confirmations'; pending: PendingOccupancy };
+  | { kind: 'confirmations'; pending: PendingOccupancy | PendingProposal };
+const confirmationBody = (pending: PendingOccupancy | PendingProposal) => pending.confirmationType === 'OCCUPANCY'
+  ? { confirmationType: 'OCCUPANCY', occupancy: { adults: pending.adults, children: pending.children, rooms: pending.rooms } }
+  : pending.confirmationType === 'STAY_DATES'
+    ? { confirmationType: 'STAY_DATES', stay: { checkIn: pending.checkIn, checkOut: pending.checkOut } }
+    : { confirmationType: 'DESTINATION', destination: { cityName: pending.cityName } };
 const root = `${process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080'}/api/agent/conversations`;
 /** Same Bearer transport as existing APIs. Deadline includes body; no POST retry. */
 export async function agentRequest(token: string, id?: string, revision?: number, command?: AgentCommand): Promise<AgentConversation> {
@@ -54,7 +76,7 @@ export async function agentRequest(token: string, id?: string, revision?: number
   if (command?.kind === 'selections' && !validReference(command.reference)) throw new ApiRequestError(400,'INVALID_REQUEST','Hãy chọn lại từ kết quả mới.');
   const body = command ? { expectedRevision: revision, ...(command.kind === 'messages' ? { message: command.message }
     : command.kind === 'selections' ? { reference: command.reference }
-      : { confirmationType: 'OCCUPANCY', occupancy: { adults: command.pending.adults, children: command.pending.children, rooms: command.pending.rooms } }) } : {};
+      : confirmationBody(command.pending)) } : {};
   const response = await bookingFetch(`${root}${id ? `/${id}` : ''}${command ? `/${command.kind}` : ''}`, {
     method: id && !command ? 'GET' : 'POST', cache: 'no-store',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },

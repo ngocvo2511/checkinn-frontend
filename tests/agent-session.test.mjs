@@ -56,3 +56,29 @@ test('body timeout remains bounded and raw response text never reaches UI',async
   await assert.rejects(agentRequest('t'),e=>e.code==='INVALID_RESPONSE');
  }finally{global.fetch=original;}
 });
+test('hybrid NLU: validates pendingProposals and keeps older payloads valid',()=>{
+ assert.equal(parseConversation(view()).pendingProposals,undefined);
+ const ok=parseConversation(view(0,{pendingProposals:[{confirmationType:'STAY_DATES',checkIn:'2026-12-05',checkOut:'2026-12-06'},{confirmationType:'DESTINATION',cityName:'Sa Pa'}]}));
+ assert.equal(ok.pendingProposals.length,2);
+ for(const pendingProposals of [null,{},[{confirmationType:'STAY_DATES',checkIn:'2026-12-06',checkOut:'2026-12-05'}],
+   [{confirmationType:'STAY_DATES',checkIn:'05/12/2026',checkOut:'2026-12-06'}],[{confirmationType:'DESTINATION',cityName:''}],
+   [{confirmationType:'DESTINATION',cityName:'Sa Pa',checkIn:'2026-12-05'}],[{confirmationType:'OCCUPANCY',adults:2,children:0,rooms:1}],
+   [{confirmationType:'DESTINATION',cityName:'A'},{confirmationType:'DESTINATION',cityName:'B'}]])
+  assert.throws(()=>parseConversation(view(0,{pendingProposals})));
+});
+test('hybrid NLU: only the exact current proposal may be confirmed, with exact DTO keys',async()=>{
+ const stay={confirmationType:'STAY_DATES',checkIn:'2026-12-05',checkOut:'2026-12-06'},city={confirmationType:'DESTINATION',cityName:'Sa Pa'};
+ const commands=[];const s=new AgentSession('t',async(t,i,r,c)=>{if(c)commands.push(c);return view(commands.length,{pendingProposals:[stay,city]});});await s.start();
+ assert.equal(await s.send({kind:'confirmations',pending:{...stay,checkOut:'2026-12-07'}}),false);
+ assert.equal(await s.send({kind:'confirmations',pending:{...city,cityName:'Đà Lạt'}}),false);assert.equal(commands.length,0);
+ await s.send({kind:'confirmations',pending:stay});assert.equal(commands.length,1);
+ const original=global.fetch;const calls=[];
+ global.fetch=async(url,init)=>{calls.push({url,...init});return new Response(JSON.stringify(view(1)));};
+ try{
+  await agentRequest('tok',id,3,{kind:'confirmations',pending:stay});
+  await agentRequest('tok',id,4,{kind:'confirmations',pending:city});
+  assert.deepEqual(JSON.parse(calls[0].body),{expectedRevision:3,confirmationType:'STAY_DATES',stay:{checkIn:'2026-12-05',checkOut:'2026-12-06'}});
+  assert.deepEqual(JSON.parse(calls[1].body),{expectedRevision:4,confirmationType:'DESTINATION',destination:{cityName:'Sa Pa'}});
+  assert.ok(calls.every(c=>c.url.endsWith(`/${id}/confirmations`)));
+ }finally{global.fetch=original;}
+});
