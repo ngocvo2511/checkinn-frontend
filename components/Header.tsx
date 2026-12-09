@@ -124,6 +124,12 @@ export default function Header({ onLogin, onSignup, onEditProfile }: { onLogin?:
                     >
                       Đặt chỗ của tôi
                     </button>
+                    <button
+                      onClick={() => { router.push('/trips'); setShowMenu(false); }}
+                      className="w-full px-4 py-2 text-left text-sm text-[#2B3037] hover:bg-[#F1F2F3]"
+                    >
+                      Chuyến đi của tôi
+                    </button>
                     {[['/transport', 'Xe khách'], ['/tours', 'Tour']].map(([href, label]) => (
                       <button key={href}
                         onClick={() => { router.push(href); setShowMenu(false); }}
