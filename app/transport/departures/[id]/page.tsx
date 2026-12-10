@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ArrowLeft, Clock } from 'lucide-react';
 import { transportApi } from '@/lib/api/transport';
 import { formatVnd } from '@/lib/api/travel-request';
 import type { BusDeparture, SeatMap } from '@/types/travel';
+import ReviewList from '@/components/travel/ReviewList';
 import SeatMapView from '@/components/travel/SeatMapView';
 import TravelShell, { ErrorNote, StateMessage, card, errorText, formatDateTime, secondaryButton } from '@/components/travel/TravelShell';
 
@@ -30,6 +31,9 @@ export default function DeparturePage() {
 
   const toggle = (code: string) =>
     setSelected(current => current.includes(code) ? current.filter(c => c !== code) : [...current, code]);
+
+  const routeId = departure?.routeId;
+  const loadReviews = useCallback((page: number) => transportApi.reviews.list(routeId ?? '', { page }), [routeId]);
 
   if (missing) {
     return <TravelShell><StateMessage title="Chuyến không còn mở bán" detail="Chuyến có thể đã khởi hành, bị hủy hoặc chưa được công bố."
@@ -63,6 +67,7 @@ export default function DeparturePage() {
           </aside>
         </div>
       )}
+      {departure && map && <div className="mt-5"><ReviewList load={loadReviews} title="Đánh giá về tuyến này" /></div>}
     </TravelShell>
   );
 }

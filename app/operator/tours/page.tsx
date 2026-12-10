@@ -6,6 +6,7 @@ import { tourApi } from '@/lib/api/tours';
 import { formatVnd } from '@/lib/api/travel-request';
 import type { OperatorTourDeparture, Tour, TourInput, TourPolicyCode } from '@/types/travel';
 import CityPicker, { type PickedCity } from '@/components/travel/CityPicker';
+import ReviewList from '@/components/travel/ReviewList';
 import OperatorProfileCard from '@/components/travel/OperatorProfileCard';
 import {
   ErrorNote, StatusBadge, card, errorText, formatDate, inputClass, primaryButton, secondaryButton,
@@ -93,6 +94,11 @@ function TourForm({ initial, onSubmit, submitLabel }: {
       </div>
     </form>
   );
+}
+
+function TourReviews({ token, tourId }: { token: string; tourId: string }) {
+  const load = useCallback((page: number) => tourApi.reviews.operatorList(token, tourId, { page }), [token, tourId]);
+  return <div className="mt-3"><ReviewList load={load} title="Đánh giá của khách (xem trước, mọi trạng thái)" /></div>;
 }
 
 function TourDepartures({ token, tour }: { token: string; tour: Tour }) {
@@ -218,6 +224,7 @@ export default function OperatorToursPage() {
                 </div>
               </div>
               {editing === t.id && <div className="mt-3"><TourForm initial={t} submitLabel="Lưu" onSubmit={input => run(async () => { await tourApi.operator.updateTour(token, t.id, input); setEditing(null); })} /></div>}
+              {open === t.id && <TourReviews token={token} tourId={t.id} />}
               {open === t.id && <TourDepartures token={token} tour={t} />}
             </li>
           ))}
