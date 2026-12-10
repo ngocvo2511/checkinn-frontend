@@ -13,7 +13,7 @@ function harness({refresh,api}={}) {
     if(url.endsWith('/api/auth/refresh')){calls.refresh++;assert.equal(init.method,'POST');assert.equal(init.credentials,'include');await new Promise(r=>setTimeout(r,5));return refresh(calls.refresh);}
     const auth=new Headers(init.headers).get('Authorization');calls.api.push(auth);return api(auth);
   };
-  const client=createSessionClient({storage,fetchImpl,apiRoot:'http://gw.invalid',locks:locks(),notifySignedOut:()=>signedOut++});
+  const client=createSessionClient({storage,fetchImpl,apiRoot:'http://gw.invalid',locks:locks(),notifyAuthChanged:()=>signedOut++});
   return {storage,calls,client,signedOut:()=>signedOut};
 }
 const renewed=token=>Response.json({...base,token,expiresIn:900});
@@ -81,4 +81,15 @@ test('expiry falls back to the JWT exp claim and malformed refresh bodies are re
   const jwt=`h.${Buffer.from(JSON.stringify({exp})).toString('base64url')}.s`;
   seed(storage,jwt);assert.equal(readExpiry(storage),exp*1000);
   assert.equal(applyRefresh(storage,[]),null);assert.equal(storage.getItem('token'),jwt);
+});
+test('a successful refresh notifies same-tab listeners',async()=>{
+  let notified=0;const storage=memory();seed(storage,'old-token',900);
+  const client=createSessionClient({storage,fetchImpl:async()=>renewed('new-token'),apiRoot:'http://gw.invalid',locks:locks(),notifyAuthChanged:()=>notified++});
+  assert.equal(await client.refreshOnce(),'new-token');assert.equal(notified,1);
+});
+test('a refresh 401 does not sign out a login that landed while it was in flight',async()=>{
+  let notified=0;const storage=memory();seed(storage,'old-token',900);
+  const client=createSessionClient({storage,fetchImpl:async()=>{seed(storage,'fresh-login-token',900);return new Response('',{status:401});},apiRoot:'http://gw.invalid',locks:locks(),notifyAuthChanged:()=>notified++});
+  assert.equal(await client.refreshOnce('old-token'),'fresh-login-token');
+  assert.equal(storage.getItem('token'),'fresh-login-token');assert.equal(notified,0);
 });

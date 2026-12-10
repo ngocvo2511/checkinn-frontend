@@ -138,9 +138,10 @@ const api = axios.create({
 });
 api.interceptors.response.use(undefined, async error => {
   const config = error?.config;
-  if (error?.response?.status !== 401 || !config || config.__retried || !getAccessToken()) return Promise.reject(error);
+  const stale = /^Bearer (.+)$/.exec(String(config?.headers?.get?.('Authorization') ?? ''))?.[1] ?? null;
+  if (error?.response?.status !== 401 || !config || config.__retried || !stale) return Promise.reject(error);
   config.__retried = true;
-  const renewed = await refreshOnce().catch(() => null);
+  const renewed = await refreshOnce(stale).catch(() => null);
   return renewed ? api.request(config) : Promise.reject(error);
 });
 

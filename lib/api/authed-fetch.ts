@@ -16,7 +16,7 @@ export interface SessionClientDeps {
   apiRoot: string;
   locks?: LockManagerLike | null;
   channel?: ChannelLike | null;
-  notifySignedOut?: () => void;
+  notifyAuthChanged?: () => void;
   now?: () => number;
 }
 
@@ -30,11 +30,11 @@ function withBearer(headers: HeadersInit | undefined, token: string): HeadersIni
 export function createSessionClient(deps: SessionClientDeps) {
   const { storage, fetchImpl, apiRoot, locks = null, channel = null } = deps;
   const now = deps.now ?? Date.now;
-  const notifySignedOut = deps.notifySignedOut ?? (() => {});
+  const notifyAuthChanged = deps.notifyAuthChanged ?? (() => {});
   let inflight: Promise<string | null> | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
 
-  async function callRefresh(): Promise<string | null> {
+  async function callRefresh(stale: string | null): Promise<string | null> {
     let response: Response;
     try {
       response = await fetchImpl(`${apiRoot}/api/auth/refresh`, { method: 'POST', credentials: 'include', signal: AbortSignal.timeout(15000) });
@@ -44,12 +44,16 @@ export function createSessionClient(deps: SessionClientDeps) {
     if (response.ok) {
       const token = applyRefresh(storage, await response.json().catch(() => null), now());
       if (!token) throw await responseError(new Response(null, { status: 502 }));
+      notifyAuthChanged();
       channel?.postMessage('refreshed');
       return token;
     }
     if (response.status === 401) {
+      // A login in this tab may have replaced the stale token while the refresh was in flight.
+      const current = readToken(storage);
+      if (current && current !== stale) return current;
       clearSession(storage);
-      notifySignedOut();
+      notifyAuthChanged();
       return null;
     }
     throw await responseError(response);
@@ -80,7 +84,7 @@ export function createSessionClient(deps: SessionClientDeps) {
     const run = async () => {
       const current = readToken(storage);
       if (current && current !== stale) return current;
-      return callRefresh();
+      return callRefresh(stale);
     };
     return locks ? locks.request(LOCK_NAME, run) : withoutLocks(run, stale);
   }
@@ -169,7 +173,7 @@ function client() {
       apiRoot: API_ROOT,
       locks: hasWindow && 'locks' in navigator ? (navigator.locks as unknown as LockManagerLike) : null,
       channel: hasWindow && !('locks' in navigator) ? openChannel() : null,
-      notifySignedOut: () => window.dispatchEvent(new Event(AUTH_CHANGED)),
+      notifyAuthChanged: () => window.dispatchEvent(new Event(AUTH_CHANGED)),
     });
   }
   return singleton;
@@ -180,11 +184,12 @@ export const fetchWithRefresh = (url: string, init?: RequestInit) => client().re
 export async function authedRequest(url: string, init: RequestInit = {}, timeoutMs = 15000): Promise<Response> {
   try { return await authedFetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(timeoutMs) }); } catch (error) { throw transportError(error); }
 }
-export const refreshOnce = () => client().refreshOnce();
+export const refreshOnce = (stale?: string | null) => client().refreshOnce(stale);
 export function startSessionRefresh() {
   if (started) return;
   started = true;
   void client().start();
 }
 /** Re-arms the timer after a login or refresh in this tab. */
+export const stopSessionRefresh = () => client().stop();
 export const rescheduleSessionRefresh = () => client().schedule();

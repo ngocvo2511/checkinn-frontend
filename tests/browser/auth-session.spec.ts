@@ -112,3 +112,22 @@ test('an expired access token is renewed through the refresh cookie and the call
   expect(calls.filter(c=>c.path==='/api/user/profile').map(c=>c.auth)).toEqual(['Bearer synthetic-stale-token','Bearer synthetic-renewed-token']);
   expect(await page.evaluate(()=>localStorage.getItem('token'))).toBe('synthetic-renewed-token');
 });
+
+test('logging out from the account sidebar stops refreshing and stays signed out',async ({page}) => {
+  const calls:{path:string,auth?:string}[]=[];
+  await mockGateway(page,calls,{'/api/auth/logout':()=>({json:{success:true}}),'/api/auth/refresh':()=>({json:sessionBody('synthetic-resurrected-token')})});
+  await page.addInitScript(() => {
+    if(localStorage.getItem('seeded')) return;
+    localStorage.setItem('seeded','1');
+    localStorage.setItem('token','synthetic-active-token');
+    localStorage.setItem('token-expires-at',String(Date.now()+900_000));
+    localStorage.setItem('user',JSON.stringify({userId:'55555555-5555-4555-8555-555555555555',token:'synthetic-active-token',role:'CUSTOMER',email:'guest@example.invalid',fullName:'Synthetic Guest',provider:'credentials'}));
+  });
+  await page.goto('/personal-data');
+  await page.getByRole('button',{name:/Đăng xuất/}).first().click();
+  await expect(page).toHaveURL('http://127.0.0.1:3300/');
+  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('token')).catch(()=>'pending')).toBeNull();
+  await page.waitForTimeout(500);
+  expect(calls.filter(c=>c.path==='/api/auth/refresh')).toHaveLength(0);
+  expect(await page.evaluate(()=>localStorage.getItem('token'))).toBeNull();
+});

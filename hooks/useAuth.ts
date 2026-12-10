@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { authApi } from '@/lib/api/auth';
 import { authUser, readAuth, storeAuth, type AuthUser } from '@/lib/auth/session';
 import { clearLegacyKeys, clearSession, readToken, writeSession, AUTH_CHANGED } from '@/lib/auth/token-store';
-import { rescheduleSessionRefresh, startSessionRefresh } from '@/lib/api/authed-fetch';
+import { rescheduleSessionRefresh, startSessionRefresh, stopSessionRefresh } from '@/lib/api/authed-fetch';
 
 const announce=() => window.dispatchEvent(new Event(AUTH_CHANGED));
 export function useAuth() {
@@ -21,6 +21,7 @@ export function useAuth() {
     writeSession(localStorage,internal,typeof expiresIn==='number'?expiresIn:undefined);announce();rescheduleSessionRefresh();
   },[]);
   const logout=useCallback(async () => {
+    stopSessionRefresh();
     const token=readToken(localStorage);
     try {await authApi.logout(token);} catch {console.warn('Server-side logout could not be completed');}
     clearSession(localStorage);announce();
