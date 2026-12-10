@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { MessageCircle, Minus, Send, X } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
-import { AgentSession } from '@/lib/agent-session';
+import { AgentSession, agentViewNotice } from '@/lib/agent-session';
 import type { AgentCard, AgentConversation } from '@/lib/api/agent';
 
 const disclosures: Record<string,string> = {
@@ -40,11 +40,12 @@ function ResultCard({card,active,select}:{card:AgentCard;active:boolean;select:(
   </article>;
 }
 function Answer({view,active,select}:{view:AgentConversation;active:boolean;select:(r:string)=>void}) {
+  const notice=agentViewNotice(view);
   return <div className="mt-2 space-y-2">
     {view.outcome==='EMPTY' && view.errors.length===0 && <p>Không có kết quả phù hợp trong dữ liệu trả về.</p>}
     {view.results.map((card,i)=><ResultCard key={i} card={card} active={active} select={select}/>)}
     {view.disclosures.map(d=>disclosures[d] ? <p className="text-xs text-slate-600" key={d}>{disclosures[d]}</p> : null)}
-    {(view.errors.length>0 || view.outcome==='UNAVAILABLE' || view.outcome==='PARTIAL') && <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">{view.errors.includes('SELECTION_REQUIRED') ? 'Hãy tìm lại khách sạn và chọn từ kết quả mới; sau đó yêu cầu danh sách phòng mới để chọn lại.' : 'Một phần dữ liệu chưa thể xác minh. Hãy yêu cầu kiểm tra lại; đây không phải kết quả trống.'}</p>}
+    {notice && <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">{notice.text}</p>}
   </div>;
 }
 function Chat({token}:{token:string}) {
@@ -83,6 +84,8 @@ function Chat({token}:{token:string}) {
       </div>
       <div className="space-y-2 border-t border-[#DDDFE3] bg-white p-3 text-sm">
         {state.error && <p role="alert" className="rounded-lg bg-amber-50 p-2 text-amber-900">{state.error}</p>}
+        {/* User-initiated only: one click sends the last message once with the current revision; never automatic. */}
+        {state.retry && v && !state.busy && !state.needsReload && !state.denied && <button type="button" onClick={()=>void session.retry()} className="rounded-lg bg-blue-50 px-3 py-2 font-medium text-[#0057FF]">Thử lại</button>}
         {state.needsReload && <button type="button" disabled={state.busy} onClick={()=>void session.reload()} className="text-[#0057FF] underline">Tải lại trạng thái (không gửi lại)</button>}
         {!v && !state.denied && !state.busy && <button type="button" onClick={()=>void session.start()} className="text-[#0057FF] underline">{state.expired?'Bắt đầu phiên mới':'Thử tạo phiên lại'}</button>}
         {v && <>
