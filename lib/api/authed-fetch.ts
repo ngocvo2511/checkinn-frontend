@@ -1,5 +1,5 @@
 import { responseError, transportError } from './request-error.ts';
-import { AUTH_CHANGED, applyRefresh, clearSession, readExpiry, readToken } from '../auth/token-store.ts';
+import { AUTH_CHANGED, applyRefresh, browserStorage, clearSession, readExpiry, readToken } from '../auth/token-store.ts';
 import type { AuthStorage } from '../auth/session.ts';
 
 export const REFRESH_LEAD_MS = 60_000;
@@ -18,6 +18,13 @@ export interface SessionClientDeps {
   channel?: ChannelLike | null;
   notifySignedOut?: () => void;
   now?: () => number;
+}
+
+function withBearer(headers: HeadersInit | undefined, token: string): HeadersInit {
+  const bearer = `Bearer ${token}`;
+  if (headers instanceof Headers) { const copy = new Headers(headers); copy.set('Authorization', bearer); return copy; }
+  if (Array.isArray(headers)) return [...headers.filter(([name]) => name.toLowerCase() !== 'authorization'), ['Authorization', bearer]];
+  return { ...headers, Authorization: bearer };
 }
 
 export function createSessionClient(deps: SessionClientDeps) {
@@ -87,15 +94,20 @@ export function createSessionClient(deps: SessionClientDeps) {
 
   async function authedFetch(url: string, init: RequestInit = {}): Promise<Response> {
     const send = (token: string | null) => {
-      const headers = new Headers(init.headers);
-      if (token) headers.set('Authorization', `Bearer ${token}`);
-      return fetchImpl(url, { ...init, headers, credentials: init.credentials ?? 'include' });
+      if (!token) return fetchImpl(url, init);
+      return fetchImpl(url, { ...init, headers: withBearer(init.headers, token) });
     };
+    // The stored token wins over one a caller captured earlier, which may predate a refresh.
     const token = readToken(storage);
     const first = await send(token);
     if (first.status !== 401 || !token) return first;
     const renewed = await refreshOnce(token);
     return renewed ? send(renewed) : first;
+  }
+
+  /** Public reads pass through untouched; only requests that already carry a bearer get the refresh-and-retry treatment. */
+  function request(url: string, init: RequestInit = {}): Promise<Response> {
+    return new Headers(init.headers).has('Authorization') ? authedFetch(url, init) : fetchImpl(url, init);
   }
 
   function needsRefresh(): boolean {
@@ -126,22 +138,37 @@ export function createSessionClient(deps: SessionClientDeps) {
 
   function stop() { if (timer) clearTimeout(timer); timer = null; }
 
-  return { authedFetch, refreshOnce, needsRefresh, schedule, start, stop };
+  return { authedFetch, request, refreshOnce, needsRefresh, schedule, start, stop };
 }
 
 const API_ROOT = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080';
 let singleton: ReturnType<typeof createSessionClient> | null = null;
 let started = false;
 
+// Resolved per call: server renders and Node tests have no localStorage, so requests there carry only caller-supplied headers.
+const liveStorage: AuthStorage = {
+  getItem: key => browserStorage()?.getItem(key) ?? null,
+  setItem: (key, value) => browserStorage()?.setItem(key, value),
+  removeItem: key => browserStorage()?.removeItem(key),
+};
+
+function openChannel(): ChannelLike | null {
+  if (typeof BroadcastChannel === 'undefined') return null;
+  const channel = new BroadcastChannel(CHANNEL_NAME);
+  // An open channel would keep a non-browser process (tests, SSR tooling) alive.
+  (channel as unknown as { unref?: () => void }).unref?.();
+  return channel as unknown as ChannelLike;
+}
+
 function client() {
   if (!singleton) {
     const hasWindow = typeof window !== 'undefined';
     singleton = createSessionClient({
-      storage: localStorage,
-      fetchImpl: (input, init) => fetch(input, init),
+      storage: liveStorage,
+      fetchImpl: (input, init) => globalThis.fetch(input, init),
       apiRoot: API_ROOT,
       locks: hasWindow && 'locks' in navigator ? (navigator.locks as unknown as LockManagerLike) : null,
-      channel: hasWindow && typeof BroadcastChannel !== 'undefined' ? (new BroadcastChannel(CHANNEL_NAME) as unknown as ChannelLike) : null,
+      channel: hasWindow && !('locks' in navigator) ? openChannel() : null,
       notifySignedOut: () => window.dispatchEvent(new Event(AUTH_CHANGED)),
     });
   }
@@ -149,6 +176,10 @@ function client() {
 }
 
 export const authedFetch = (url: string, init?: RequestInit) => client().authedFetch(url, init);
+export const fetchWithRefresh = (url: string, init?: RequestInit) => client().request(url, init);
+export async function authedRequest(url: string, init: RequestInit = {}, timeoutMs = 15000): Promise<Response> {
+  try { return await authedFetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(timeoutMs) }); } catch (error) { throw transportError(error); }
+}
 export const refreshOnce = () => client().refreshOnce();
 export function startSessionRefresh() {
   if (started) return;

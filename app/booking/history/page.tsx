@@ -1,4 +1,5 @@
 "use client";
+import { getAccessToken } from '@/lib/auth/token-store';
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -81,7 +82,7 @@ export default function BookingHistoryPage() {
   const [hotelImages, setHotelImages] = useState<Record<string, string>>({});
 
   const handleViewReview = async (bookingId: string) => {
-    const token = localStorage.getItem('token') || localStorage.getItem('authToken');
+    const token = getAccessToken();
     if (!token) return;
     
     try {
@@ -124,7 +125,7 @@ export default function BookingHistoryPage() {
         setBookings(data);
         
         // Check which bookings have reviews
-        const token = localStorage.getItem('token') || localStorage.getItem('authToken');
+        const token = getAccessToken();
         try {
           if (!token) throw new Error();
           const checkedOutBookings = data.filter(b => b.status === 'CHECKED_OUT');
@@ -154,7 +155,7 @@ export default function BookingHistoryPage() {
   }, [user?.userId, reviewRetry]);
 
   useEffect(() => {
-    const token = user?.token || localStorage.getItem('token') || localStorage.getItem('authToken');
+    const token = user?.token;
     if (!user || !token) return;
     let cancelled = false;
     setOrderError(null);

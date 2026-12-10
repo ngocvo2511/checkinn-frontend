@@ -1,4 +1,5 @@
 "use client";
+import { getAccessToken } from '@/lib/auth/token-store';
 
 import { errorMessage } from '@/lib/error-message';
 import { canStartPayment, holdSecondsRemaining } from "@/lib/booking/payment-state";
@@ -110,12 +111,7 @@ export default function PaymentPage() {
     if (!bookingId) return;
 
     // Client-side auth check: if no token, force login before fetching booking details
-    const token = typeof window !== "undefined"
-      ? (localStorage.getItem("token") || localStorage.getItem("accessToken") || sessionStorage.getItem("token") || sessionStorage.getItem("accessToken") || (() => {
-          const m = document.cookie.match(/(?:^|; )(?:token|accessToken)=([^;]+)/);
-          return m ? decodeURIComponent(m[1]) : null;
-        })())
-      : null;
+    const token = typeof window !== "undefined" ? getAccessToken() : null;
     if (!token) {
       const redirect = encodeURIComponent(`/booking/payment?bookingId=${bookingId}`);
       router.replace(`/login?redirect=${redirect}`);

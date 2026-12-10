@@ -91,6 +91,7 @@ async function setup(page: Page, viewport: { width: number; height: number }, in
     if (url.port === '8080') {
       if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
       const path = url.pathname;
+      if (path === '/api/auth/refresh') return route.fulfill({ status: 401, headers: { ...cors, 'access-control-allow-origin': request.headers()['origin'], 'access-control-allow-credentials': 'true' }, json: { status: 401, error: 'UNAUTHORIZED', message: 'no session' } });
       const body = request.postData() ? request.postDataJSON() : null;
       state.requests.push({ method: request.method(), path: path + url.search, headers: request.headers(), body });
       const trip = state.tripState.current;

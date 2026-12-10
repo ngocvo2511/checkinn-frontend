@@ -1,6 +1,8 @@
+import { getAccessToken } from '../auth/token-store.ts';
 import axios from "axios";
 import {safeReportError,ReportApiError} from '../reporting/errors.ts';
 import {reportMonthKey} from '../reporting/calendar.ts';
+import { refreshOnce } from './authed-fetch.ts';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080";
 
@@ -134,6 +136,14 @@ const api = axios.create({
     "Content-Type": "application/json",
   },
 });
+api.interceptors.response.use(undefined, async error => {
+  const config = error?.config;
+  if (error?.response?.status !== 401 || !config || config.__retried || !getAccessToken()) return Promise.reject(error);
+  config.__retried = true;
+  const renewed = await refreshOnce().catch(() => null);
+  return renewed ? api.request(config) : Promise.reject(error);
+});
+
 api.interceptors.response.use(response=>{
   if(response.config.url?.endsWith('/revenue')) {
     const validPoints=(value:unknown):boolean=>Array.isArray(value) && value.every(point=>{
@@ -151,8 +161,7 @@ api.interceptors.response.use(response=>{
 
 api.interceptors.request.use(config => {
   if (typeof window !== "undefined") {
-    const token = window.localStorage.getItem("token") || window.localStorage.getItem("accessToken")
-      || window.sessionStorage.getItem("token") || window.sessionStorage.getItem("accessToken");
+    const token = getAccessToken();
     if (token) config.headers.set("Authorization", `Bearer ${token}`);
   }
   return config;

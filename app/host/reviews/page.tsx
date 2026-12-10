@@ -1,4 +1,5 @@
 'use client';
+import { getAccessToken } from '@/lib/auth/token-store';
 
 import { useState, useEffect } from 'react';
 import { ResponsiveContainer, LineChart as RechartsLineChart, Line, CartesianGrid, XAxis, YAxis, Tooltip } from 'recharts';
@@ -37,7 +38,7 @@ export default function HostReviewsPage() {
 
   const loadHostHotels = async () => {
     try {
-      const token = localStorage.getItem('token');
+      const token = getAccessToken();
       if (!token) {
         router.push('/host/login');
         return;
@@ -56,7 +57,7 @@ export default function HostReviewsPage() {
       setLoading(true);
       setError(null);
 
-      const token = localStorage.getItem('token');
+      const token = getAccessToken();
       if (!token) {
         router.push('/host/login');
         return;

@@ -1,3 +1,4 @@
+import { fetchWithRefresh } from './authed-fetch.ts';
 export type ReadErrorCode = 'VALIDATION' | 'UNAUTHORIZED' | 'FORBIDDEN' | 'NOT_FOUND' | 'CONFLICT' | 'UPSTREAM' | 'NETWORK' | 'TIMEOUT' | 'INVALID_RESPONSE';
 
 export class ReadApiError extends Error {
@@ -29,7 +30,7 @@ export async function readJson(url: string, timeoutOrOptions: number | RequestIn
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(url, { method: 'GET', headers: { 'Content-Type': 'application/json' }, ...options, signal: controller.signal });
+    const response = await fetchWithRefresh(url, { method: 'GET', headers: { 'Content-Type': 'application/json' }, ...options, signal: controller.signal });
     if (!response.ok) {
       const code: ReadErrorCode = ({400:'VALIDATION',401:'UNAUTHORIZED',403:'FORBIDDEN',404:'NOT_FOUND',409:'CONFLICT',408:'TIMEOUT',504:'TIMEOUT'} as Record<number, ReadErrorCode>)[response.status] ?? 'UPSTREAM';
       throw new ReadApiError(code, response.status);

@@ -1,4 +1,5 @@
 'use client';
+import { getAccessToken } from '@/lib/auth/token-store';
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -13,7 +14,7 @@ export function CustomerOnlyRoute({ children }: CustomerOnlyRouteProps) {
 
   useEffect(() => {
     const checkRole = () => {
-      const token = localStorage.getItem('token');
+      const token = getAccessToken();
       
       if (!token) {
         // No token, allow access (guest user)

@@ -1,4 +1,5 @@
 "use client";
+import { getAccessToken } from '@/lib/auth/token-store';
 
 import { errorMessage } from '@/lib/error-message';
 
@@ -161,7 +162,7 @@ export default function HotelDetailPage() {
       setReviewsLoading(true);
       try {
         // Get token from localStorage if available
-        const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+        const token = typeof window !== 'undefined' ? getAccessToken() : null;
         
         const stats = await reviewApi.getReviewStats(hotel.id, token || undefined);
         if (!current) return;
@@ -485,7 +486,7 @@ export default function HotelDetailPage() {
     if (previousStatus === type) return;
 
     // Get token from localStorage
-    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+    const token = typeof window !== 'undefined' ? getAccessToken() : null;
 
     // Check if user is logged in
     if (!token) {
