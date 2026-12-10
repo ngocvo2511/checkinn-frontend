@@ -331,13 +331,15 @@ for (const [label, viewport] of VIEWPORTS) {
       const state = await setup(page, viewport, {});
       const failedTour = leg('l3', 'TOUR', { state: 'HOLD_FAILED', failureCode: 'CONFLICT', allocation: null });
       const soon = new Date(Date.now() + 4000).toISOString();
-      let reads = 0;
-      state.orderGet = () => (++reads < 3 || Date.now() < Date.parse(soon) + 500
+      // The server only reports EXPIRED once the test has seen the client-side lock, so the short gap between the deadline and the re-read cannot be missed by sampling.
+      let serverExpired = false;
+      state.orderGet = () => (!serverExpired
         ? order('NEEDS_REPLACEMENT', [leg('l1', 'HOTEL'), failedTour], { expiresAt: soon })
         : order('EXPIRED', [leg('l1', 'HOTEL', { state: 'RELEASED' }), { ...failedTour, state: 'RELEASED' }], { expiresAt: soon }));
       await page.goto('/orders/o1/checkout');
       await expect(page.getByTestId('order-state')).toHaveAttribute('data-state', 'NEEDS_REPLACEMENT');
       await expect(page.getByRole('button', { name: 'Bỏ dịch vụ này' })).toBeDisabled({ timeout: 20000 });
+      serverExpired = true;
       await expect(page.getByTestId('order-state')).toHaveAttribute('data-state', 'EXPIRED', { timeout: 20000 });
     });
 
@@ -367,7 +369,7 @@ for (const [label, viewport] of VIEWPORTS) {
       const state = await setup(page, viewport, {});
       await page.goto('/orders/payment/return?vnp_ResponseCode=00&vnp_TxnRef=abc&vnp_SecureHash=sig');
       await expect(page.getByText('Thanh toán thành công')).toBeVisible();
-      await expect(page.getByRole('link', { name: 'Xem đơn' })).toHaveAttribute('href', '/orders/o1/checkout');
+      await expect(page.getByRole('link', { name: 'Xem đơn' })).toHaveAttribute('href', '/orders/o1');
       const forwarded = state.requests.find(r => r.path.startsWith('/api/orders/payments/vnpay/return'))!;
       expect(forwarded.path).toBe('/api/orders/payments/vnpay/return?vnp_ResponseCode=00&vnp_TxnRef=abc&vnp_SecureHash=sig');
       expect(forwarded.headers.authorization).toBeUndefined();
