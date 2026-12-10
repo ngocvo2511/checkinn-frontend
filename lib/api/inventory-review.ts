@@ -1,3 +1,4 @@
+import { getAccessToken } from '../auth/token-store.ts';
 import {readJson,readArray,ReadApiError} from './read-request.ts';
 
 export interface InventoryRequest {
@@ -10,7 +11,7 @@ export interface InventoryState {
  latestRequest:InventoryRequest|null;approvedRequest:InventoryRequest|null;
 }
 const base=`${process.env.NEXT_PUBLIC_API_BASE_URL||'http://localhost:8080'}/api/hotel`;
-const headers=()=>({'Content-Type':'application/json',Authorization:`Bearer ${typeof window==='undefined'?'':localStorage.getItem('token')||''}`});
+const headers=()=>({'Content-Type':'application/json',Authorization:`Bearer ${typeof window==='undefined'?'':getAccessToken()||''}`});
 const integer=(value:unknown)=>Number.isSafeInteger(value);
 const request=(value:InventoryRequest)=>typeof value.id==='string'&&typeof value.room_id==='string'&&typeof value.hotel_id==='string'
  &&(value.previous_quantity===null||integer(value.previous_quantity))&&integer(value.proposed_quantity)&&value.proposed_quantity>0

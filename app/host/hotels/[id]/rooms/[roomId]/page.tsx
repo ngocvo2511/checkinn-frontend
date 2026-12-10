@@ -1,4 +1,5 @@
 "use client";
+import { getAccessToken } from '@/lib/auth/token-store';
 
 import { errorMessage } from '@/lib/error-message';
 
@@ -141,7 +142,7 @@ export default function EditRoomPage() {
   };
 
   useEffect(() => {
-    const token = localStorage.getItem("token");
+    const token = getAccessToken();
     if (!token) {
       setError("Vui lòng đăng nhập để chỉnh sửa phòng");
       setLoading(false);

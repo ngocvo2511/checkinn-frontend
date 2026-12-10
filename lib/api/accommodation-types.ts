@@ -1,3 +1,4 @@
+import { getAccessToken } from '../auth/token-store.ts';
 import { readJson, readArray, ReadApiError } from './read-request.ts';
 export type AccommodationType = 'HOTEL' | 'VILLA' | 'APARTMENT' | 'GUEST_HOUSE';
 export interface AccommodationOption { code: AccommodationType; label: string }
@@ -8,7 +9,7 @@ export interface AccommodationChange {
   createdAt: string; rejectionReason: string | null;
 }
 const base = `${process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080'}/api/hotel/hotels`;
-function headers() { return { 'Content-Type': 'application/json', Authorization: `Bearer ${typeof window === 'undefined' ? '' : localStorage.getItem('token') || ''}` }; }
+function headers() { return { 'Content-Type': 'application/json', Authorization: `Bearer ${typeof window === 'undefined' ? '' : getAccessToken() || ''}` }; }
 function changes(value: unknown) {
   return readArray<AccommodationChange>(value,c => typeof c.id==='string' && typeof c.hotelId==='string' && typeof c.requestedTypeLabel==='string' && ['PENDING','APPROVED','REJECTED','SUPERSEDED'].includes(c.status));
 }

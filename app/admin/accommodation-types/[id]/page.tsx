@@ -1,4 +1,5 @@
 "use client";
+import { getAccessToken } from '@/lib/auth/token-store';
 import {useCallback,useEffect,useState} from 'react';
 import {useParams} from 'next/navigation';
 import AdminMenu from '@/components/admin/menu/AdminMenu';
@@ -7,10 +8,10 @@ import {hotelApi,type Hotel} from '@/lib/api/hotels';
 export default function AccommodationReviewDetail(){
  const id=useParams().id as string;
  const [hotel,setHotel]=useState<Hotel|null>(null),[error,setError]=useState('');
- const load=useCallback(async()=>{try{const value=await hotelApi.getHotelPreview(id,localStorage.getItem('token')||'');setHotel(value);setError('');}catch{setError('Không tải được thông tin cơ sở.');}},[id]);
+ const load=useCallback(async()=>{try{const value=await hotelApi.getHotelPreview(id,getAccessToken()||'');setHotel(value);setError('');}catch{setError('Không tải được thông tin cơ sở.');}},[id]);
  useEffect(()=>{
   let current=true;
-  hotelApi.getHotelPreview(id,localStorage.getItem('token')||'').then(value=>{if(current){setHotel(value);setError('');}}).catch(()=>{if(current)setError('Không tải được thông tin cơ sở.');});
+  hotelApi.getHotelPreview(id,getAccessToken()||'').then(value=>{if(current){setHotel(value);setError('');}}).catch(()=>{if(current)setError('Không tải được thông tin cơ sở.');});
   return()=>{current=false;};
  },[id]);
  return <div><AdminMenu/><main className="ml-[280px] p-8 space-y-5">
