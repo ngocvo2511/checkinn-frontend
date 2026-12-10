@@ -34,6 +34,7 @@ export default function OperatorLayout({ children }: { children: ReactNode }) {
         <nav className="flex gap-2" aria-label="Loại dịch vụ">
           {(user?.role === 'TRANSPORT_OPERATOR' || user?.role === 'ADMIN') && tab('/operator/transport', 'Xe khách')}
           {(user?.role === 'TOUR_OPERATOR' || user?.role === 'ADMIN') && tab('/operator/tours', 'Tour')}
+          {user?.role !== 'ADMIN' && tab('/operator/revenue', 'Doanh thu')}
         </nav>
       </div>
       {children}
