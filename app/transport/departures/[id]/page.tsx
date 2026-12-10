@@ -67,7 +67,7 @@ export default function DeparturePage() {
           </aside>
         </div>
       )}
-      {departure && map && <div className="mt-5"><ReviewList load={loadReviews} title="Đánh giá về tuyến này" /></div>}
+      {departure && <div className="mt-5"><ReviewList load={loadReviews} title="Đánh giá về tuyến này" /></div>}
     </TravelShell>
   );
 }

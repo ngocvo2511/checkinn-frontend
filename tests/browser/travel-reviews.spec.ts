@@ -101,6 +101,20 @@ for (const [label, viewport] of VIEWPORTS) {
       expect(requests.find(r => r.path === '/api/tours/legs/l2/review')?.auth).toMatch(/^Bearer /);
     });
 
+    test('after deleting a review the rewrite form shows no reward hint', async ({ page }) => {
+      await setup(page, viewport, 'CUSTOMER', (method, path) => {
+        if (path === '/api/orders/o1') return { status: 200, json: order([busLeg('l3')]) };
+        if (path === '/api/transport/legs/l3/review') return { status: 200, json: { eligible: false, review: author('l3') } };
+        if (path === '/api/transport/reviews/rv1' && method === 'DELETE') return { status: 204 };
+        return null;
+      });
+      await page.goto('/orders/o1');
+      await page.getByRole('button', { name: 'Xóa đánh giá' }).click({ timeout: 90000 });
+      await page.getByRole('button', { name: 'Viết đánh giá' }).click();
+      await expect(page.getByTestId('leg-review-form')).toBeVisible();
+      await expect(page.getByTestId('review-reward-hint')).toHaveCount(0);
+    });
+
     test('a duplicate answer is explained by status whatever the server code', async ({ page }) => {
       await setup(page, viewport, 'CUSTOMER', (method, path) => {
         if (path === '/api/orders/o1') return { status: 200, json: order([tourLeg('l2')]) };

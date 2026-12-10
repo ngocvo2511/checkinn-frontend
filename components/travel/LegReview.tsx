@@ -57,6 +57,7 @@ export default function LegReview({ token, leg }: { token: string; leg: OrderLeg
   const [status, setStatus] = useState<LegReviewStatus | null>(null);
   const [writing, setWriting] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [deleted, setDeleted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rewardHint, setRewardHint] = useState<string | null>(null);
   const legId = leg.id;
@@ -93,6 +94,7 @@ export default function LegReview({ token, leg }: { token: string; leg: OrderLeg
     try {
       await apiFor(leg).remove(token, review.id);
       setStatus({ eligible: true, review: null });
+      setDeleted(true);
     } catch (e) { setError(reviewErrorText(e)); } finally { setBusy(false); }
   }
 
@@ -110,7 +112,7 @@ export default function LegReview({ token, leg }: { token: string; leg: OrderLeg
         </div>
       )}
       {!review && !writing && <button type="button" className={secondaryButton} onClick={() => setWriting(true)}>Viết đánh giá</button>}
-      {writing && <ReviewForm initial={review ?? undefined} rewardHint={review ? null : rewardHint} busy={busy} error={error} onSubmit={input => void submit(input)} onCancel={() => { setWriting(false); setError(null); }} />}
+      {writing && <ReviewForm initial={review ?? undefined} rewardHint={review || deleted ? null : rewardHint} busy={busy} error={error} onSubmit={input => void submit(input)} onCancel={() => { setWriting(false); setError(null); }} />}
     </div>
   );
 }
