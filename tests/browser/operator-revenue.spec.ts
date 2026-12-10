@@ -1,5 +1,5 @@
 import {test,expect,type Page} from '@playwright/test';
-const origin='http://127.0.0.1:3311';
+const origin='http://127.0.0.1:3319';
 const cors={'access-control-allow-origin':origin,'access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'GET,OPTIONS'};
 const listing=(n:number)=>({listingId:`l${n}`,title:`Synthetic listing ${n}`,revenue:900000*n,commission:90000*n,netRevenue:810000*n,soldUnits:3*n,guestCancellations:n,providerCancellations:0});
 const report=(vertical:string)=>({vertical,operatorId:'op',from:'2026-11-01',to:'2026-11-30',groupBy:'DAY',totalRevenue:1800000,totalCommission:180000,totalNetRevenue:1620000,commissionRate:0.1,soldUnits:9,guestCancellations:3,providerCancellations:1,
