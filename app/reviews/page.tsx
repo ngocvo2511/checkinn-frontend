@@ -1,4 +1,5 @@
 "use client";
+import { getAccessToken } from '@/lib/auth/token-store';
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -80,7 +81,7 @@ export default function ReviewsPage() {
     setLoading(true); setError(null); setReviews([]); setUnreviewedBookings([]);
     const loadData = async () => {
       try {
-        const token = localStorage.getItem('token') || localStorage.getItem('authToken');
+        const token = getAccessToken();
         if (!token) throw new Error('Vui lòng đăng nhập để xem đánh giá.');
         const [allBookings, ownPage] = await Promise.all([
           bookingApi.getUserBookings(String(user.userId)), reviewApi.getMyReviewPage(token, reviewPage),

@@ -37,6 +37,7 @@ export default function HostLoginPage() {
 
       const role = response.role?.toUpperCase?.() || '';
       if (role !== 'OWNER') {
+        await authApi.logout(response.token).catch(() => {});
         setError('Tài khoản này không có quyền truy cập Host Panel.');
         setLoading(false);
         return;

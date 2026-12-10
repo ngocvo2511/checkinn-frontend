@@ -1,4 +1,5 @@
 import type {Hotel} from './hotels.ts';
+import { fetchWithRefresh } from './authed-fetch.ts';
 
 const BASE=process.env.NEXT_PUBLIC_API_BASE_URL||'http://localhost:8080';
 export interface PolicyInput {category:string;content:string}
@@ -38,7 +39,7 @@ export async function updateHotelContent(id:string,kind:'policies'|'questions'|'
  const body=kind==='amenities'?{amenityCategories:prepareAmenities(value)}:kind==='policies'?preparePolicies(value):prepareQuestions(value);
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
  try{
-  const response=await fetch(`${BASE}/api/hotel/hotels/${encodeURIComponent(id)}/${kind}`,{
+  const response=await fetchWithRefresh(`${BASE}/api/hotel/hotels/${encodeURIComponent(id)}/${kind}`,{
    method:'PUT',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body),signal:controller.signal,
   });
   if(!response.ok){await response.body?.cancel().catch(()=>undefined);throw new HotelContentError(response.status,kind==='amenities'?'amenities':'content');}

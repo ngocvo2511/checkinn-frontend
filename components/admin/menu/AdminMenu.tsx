@@ -4,14 +4,15 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { adminMenuItems } from './menuItems';
 import Logo from '@/components/Logo';
+import { useAuth } from '@/hooks/useAuth';
 
 export default function AdminMenu() {
   const pathname = usePathname();
   const router = useRouter();
+  const { logout } = useAuth();
 
-  const handleLogout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+  const handleLogout = async () => {
+    await logout();
     router.push('/admin');
   };
 

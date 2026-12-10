@@ -1,4 +1,5 @@
 "use client";
+import { getAccessToken } from '@/lib/auth/token-store';
 
 import { errorMessage } from '@/lib/error-message';
 
@@ -303,7 +304,7 @@ export default function HostHotelDetailPage() {
   };
 
   useEffect(() => {
-    const token = localStorage.getItem("token");
+    const token = getAccessToken();
     if (!token) {
       setError("Vui lòng đăng nhập để xem chi tiết khách sạn.");
       setLoading(false);
@@ -772,7 +773,7 @@ export default function HostHotelDetailPage() {
     setDocError(null);
 
     try {
-      const token = localStorage.getItem('token');
+      const token = getAccessToken();
       if (!token) throw new Error('Vui lòng đăng nhập để xem khách sạn.');
       // 1. Update legal numbers
       await hotelApi.updateHotel(hotel.id, {
@@ -897,7 +898,7 @@ export default function HostHotelDetailPage() {
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="space-y-2">
                   <h1 className="text-3xl font-bold text-[#0F172A]">{hotel.name}</h1>
-                  <HotelAccommodationEditor hotel={hotel} onUpdated={async()=>{setHotel(await hotelApi.getHotelPreview(hotelId, localStorage.getItem("token")||""));}}/>
+                  <HotelAccommodationEditor hotel={hotel} onUpdated={async()=>{setHotel(await hotelApi.getHotelPreview(hotelId, getAccessToken()||""));}}/>
                   <p className="text-[#4B5563]">{formatAddress(hotel.address)}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">

@@ -70,6 +70,7 @@ async function setup(page: Page, viewport: { width: number; height: number }, ro
     const url = new URL(request.url());
     if (url.port === '8080') {
       if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      if (url.pathname === '/api/auth/refresh') return route.fulfill({ status: 401, headers: { ...cors, 'access-control-allow-origin': request.headers()['origin'], 'access-control-allow-credentials': 'true' }, json: { status: 401, error: 'UNAUTHORIZED', message: 'no session' } });
       const body = request.postData() ? request.postDataJSON() : null;
       const method = request.method();
       fixture.requests.push({ method, path: url.pathname + url.search, headers: request.headers(), body });
@@ -186,7 +187,8 @@ for (const [label, viewport] of VIEWPORTS) {
         return { status: 401, json: { status: 401, error: 'UNAUTHORIZED', message: 'expired' } };
       });
       await page.goto('/orders/o1');
-      await expect(page.getByRole('link', { name: 'Đăng nhập' })).toBeVisible({ timeout: 90000 });
+      // A refresh that is refused signs the session out, so the route gate may replace the in-page notice.
+      await expect(page.getByRole('link', { name: 'Đăng nhập' }).or(page.getByRole('button', { name: 'Đăng nhập' }))).toBeVisible({ timeout: 30000 });
     });
 
     test('history merges bookings and orders without duplicating order-backed bookings', async ({ page }) => {

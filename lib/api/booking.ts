@@ -1,3 +1,4 @@
+import { getAccessToken } from '../auth/token-store.ts';
 import {ApiRequestError,bookingFetch,responseError,transportError} from './request-error.ts';
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080';
 const BOOKING_API_BASE = API_BASE_URL;
@@ -113,10 +114,7 @@ export interface PaymentResponse {
 
 function getAuthToken(): string | null {
   if (typeof window === 'undefined') return null;
-  const fromStorage = localStorage.getItem('token') || localStorage.getItem('accessToken') || sessionStorage.getItem('token') || sessionStorage.getItem('accessToken');
-  if (fromStorage) return fromStorage;
-  const match = document.cookie.match(/(?:^|; )(?:token|accessToken)=([^;]+)/);
-  return match ? decodeURIComponent(match[1]) : null;
+  return getAccessToken();
 }
 
 async function handleJsonResponse<T>(res: Response): Promise<T> {
