@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import Logo from './Logo';
 import { useAuth } from '@/hooks/useAuth';
 import { COMMUNITY_ENABLED } from '@/lib/community/flag';
+import { loginHref } from '@/lib/community/login';
 
 const subscribeScroll = (onChange: () => void) => {
   window.addEventListener('scroll', onChange);
@@ -162,7 +163,8 @@ export default function Header({ onLogin, onSignup, onEditProfile }: { onLogin?:
             <>
               <button
                 className={`hidden rounded-full px-4 py-2 text-sm font-medium md:inline-flex transition-colors ${isScrolled ? 'text-[#2B3037] hover:bg-[#F1F2F3]' : 'text-white hover:bg-white/10'}`}
-                onClick={() => router.push('/booking/history')}
+                // A full load, because the home page reads ?login=1 only when it mounts.
+                onClick={() => window.location.assign(loginHref('/booking/history'))}
               >
                 Đặt chỗ của tôi
               </button>

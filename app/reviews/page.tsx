@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import UserSidebar from "@/components/UserSidebar";
+import { loginHref } from "@/lib/community/login";
 import { bookingApi, type BookingResponse } from "@/lib/api/booking";
 import { reviewApi, type Review } from "@/lib/api/reviews";
 import { type AuthResponse } from "@/lib/api/auth";
@@ -160,7 +161,7 @@ export default function ReviewsPage() {
       <main className="flex-1 bg-[#f9f9f9]">
         <div className="flex-1 max-w-[1440px] mx-auto w-full px-[104px] py-8">
           <div className="flex gap-6">
-            <UserSidebar fullName={user?.fullName} activeMenu="reviews" />
+            {user && <UserSidebar fullName={user.fullName} activeMenu="reviews" />}
 
             {/* Main Content Area */}
             <div className="flex-1 min-w-0">
@@ -168,7 +169,7 @@ export default function ReviewsPage() {
                 <div className="rounded-xl border border-[#E5E7EB] bg-white p-6 shadow-sm">
                   <p className="text-sm text-[#4B5563]">Bạn cần đăng nhập để xem đánh giá.</p>
                   <button
-                    onClick={() => router.push("/")}
+                    onClick={() => router.push(loginHref("/reviews"))}
                     className="mt-3 rounded-lg bg-[#2563EB] px-4 py-2 text-white text-sm font-semibold hover:bg-[#1D4ED8]"
                   >
                     Đăng nhập
