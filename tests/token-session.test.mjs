@@ -114,3 +114,15 @@ test('logout sends exactly the passed bearer, never the stored one, and never re
     assert.deepEqual(sent.map(s=>[s.url.split('/api/')[1],s.auth,s.credentials]),[['auth/logout','Bearer rejected-token','include']]);
   } finally {globalThis.fetch=previousFetch;globalThis.window=previousWindow;}
 });
+test('a 1-minute token schedules one refresh about 30 s out instead of looping',async()=>{
+  const realSet=globalThis.setTimeout,realClear=globalThis.clearTimeout;const delays=[];let refreshes=0;
+  globalThis.setTimeout=(fn,ms,...a)=>{if(ms>=1000){delays.push(ms);return 1;}return realSet(fn,ms,...a);};
+  globalThis.clearTimeout=id=>{if(id!==1)realClear(id);};
+  try {
+    const storage=memory();
+    const client=createSessionClient({storage,fetchImpl:async()=>{refreshes++;return Response.json({...base,token:'short',expiresIn:60});},apiRoot:'http://gw.invalid',locks:locks()});
+    await client.start();
+    assert.equal(refreshes,1);assert.equal(delays.length,1);
+    assert.ok(delays[0]>=29_000&&delays[0]<=30_100,`delay ${delays[0]}`);
+  } finally {globalThis.setTimeout=realSet;globalThis.clearTimeout=realClear;}
+});

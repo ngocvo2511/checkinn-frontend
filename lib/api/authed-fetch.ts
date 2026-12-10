@@ -3,6 +3,7 @@ import { AUTH_CHANGED, applyRefresh, browserStorage, clearSession, readExpiry, r
 import type { AuthStorage } from '../auth/session.ts';
 
 export const REFRESH_LEAD_MS = 60_000;
+const MIN_REFRESH_DELAY_MS = 5_000;
 const LOCK_NAME = 'checkinn-refresh';
 const CHANNEL_NAME = 'checkinn-refresh';
 const WAIT_FOR_PEER_MS = 10_000;
@@ -132,7 +133,10 @@ export function createSessionClient(deps: SessionClientDeps) {
     timer = null;
     const expiry = readExpiry(storage);
     if (!readToken(storage) || expiry === null) return;
-    const delay = Math.max(0, expiry - now() - REFRESH_LEAD_MS);
+    // Short-lived tokens (e.g. a 1-minute TTL) would otherwise be "already due" and refresh in a tight loop.
+    const remaining = expiry - now();
+    const lead = Math.min(REFRESH_LEAD_MS, remaining / 2);
+    const delay = Math.max(MIN_REFRESH_DELAY_MS, remaining - lead);
     timer = setTimeout(() => { void tick(); }, Math.min(delay, 2_147_000_000));
   }
 
