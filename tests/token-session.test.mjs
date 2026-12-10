@@ -93,3 +93,24 @@ test('a refresh 401 does not sign out a login that landed while it was in flight
   assert.equal(await client.refreshOnce('old-token'),'fresh-login-token');
   assert.equal(storage.getItem('token'),'fresh-login-token');assert.equal(notified,0);
 });
+test('stop() discards a refresh reply that arrives after logout',async()=>{
+  const storage=memory();seed(storage,'old-token',900);let release;let notified=0;
+  const gate=new Promise(r=>{release=r;});
+  const client=createSessionClient({storage,fetchImpl:async()=>{await gate;return renewed('late-token');},apiRoot:'http://gw.invalid',locks:locks(),notifyAuthChanged:()=>notified++});
+  const pending=client.refreshOnce();
+  await new Promise(r=>setTimeout(r,5));
+  client.stop();storage.removeItem('token');storage.removeItem('user');
+  release();
+  assert.equal(await pending,null);assert.equal(storage.getItem('token'),null);assert.equal(notified,0);
+});
+test('logout sends exactly the passed bearer, never the stored one, and never refreshes',async()=>{
+  const {authApi}=await import('../lib/api/auth.ts');
+  const previousFetch=globalThis.fetch,previousWindow=globalThis.window;
+  const sent=[];
+  globalThis.window={localStorage:{getItem:k=>k==='token'?'stored-token':null,setItem(){},removeItem(){}}};
+  globalThis.fetch=async(url,init)=>{sent.push({url,auth:init.headers.Authorization,credentials:init.credentials});return new Response('',{status:401});};
+  try {
+    await assert.rejects(authApi.logout('rejected-token'));
+    assert.deepEqual(sent.map(s=>[s.url.split('/api/')[1],s.auth,s.credentials]),[['auth/logout','Bearer rejected-token','include']]);
+  } finally {globalThis.fetch=previousFetch;globalThis.window=previousWindow;}
+});

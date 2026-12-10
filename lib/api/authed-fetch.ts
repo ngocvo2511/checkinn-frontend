@@ -33,8 +33,10 @@ export function createSessionClient(deps: SessionClientDeps) {
   const notifyAuthChanged = deps.notifyAuthChanged ?? (() => {});
   let inflight: Promise<string | null> | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let generation = 0;
 
   async function callRefresh(stale: string | null): Promise<string | null> {
+    const started = generation;
     let response: Response;
     try {
       response = await fetchImpl(`${apiRoot}/api/auth/refresh`, { method: 'POST', credentials: 'include', signal: AbortSignal.timeout(15000) });
@@ -42,13 +44,17 @@ export function createSessionClient(deps: SessionClientDeps) {
       throw transportError(error);
     }
     if (response.ok) {
-      const token = applyRefresh(storage, await response.json().catch(() => null), now());
+      const body = await response.json().catch(() => null);
+      // A logout during the request must not be undone by its late reply.
+      if (started !== generation) return null;
+      const token = applyRefresh(storage, body, now());
       if (!token) throw await responseError(new Response(null, { status: 502 }));
       notifyAuthChanged();
       channel?.postMessage('refreshed');
       return token;
     }
     if (response.status === 401) {
+      if (started !== generation) return null;
       // A login in this tab may have replaced the stale token while the refresh was in flight.
       const current = readToken(storage);
       if (current && current !== stale) return current;
@@ -131,8 +137,9 @@ export function createSessionClient(deps: SessionClientDeps) {
   }
 
   async function tick() {
+    const started = generation;
     try { await refreshOnce(); } catch { /* the next 401 or timer retries; a 5xx must not sign the user out */ }
-    schedule();
+    if (started === generation) schedule();
   }
 
   /** Refreshes on load when the token is missing or about to expire, then keeps a timer 60 s before expiry. */
@@ -140,7 +147,11 @@ export function createSessionClient(deps: SessionClientDeps) {
     if (needsRefresh()) await tick(); else schedule();
   }
 
-  function stop() { if (timer) clearTimeout(timer); timer = null; }
+  function stop() {
+    generation++;
+    if (timer) clearTimeout(timer);
+    timer = null;
+  }
 
   return { authedFetch, request, refreshOnce, needsRefresh, schedule, start, stop };
 }
@@ -190,6 +201,6 @@ export function startSessionRefresh() {
   started = true;
   void client().start();
 }
-/** Re-arms the timer after a login or refresh in this tab. */
 export const stopSessionRefresh = () => client().stop();
+/** Re-arms the timer after a login or refresh in this tab. */
 export const rescheduleSessionRefresh = () => client().schedule();
