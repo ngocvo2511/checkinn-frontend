@@ -6,6 +6,7 @@ export class ReportApiError extends Error {
       ? 'Dữ liệu giao dịch chưa đủ hoặc có xung đột. Cần đối soát trước khi lập báo cáo.'
       : status===401 ? 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
       : status===403 ? 'Bạn không có quyền xem báo cáo này.'
+      : status===503 ? 'Báo cáo tạm thời không khả dụng. Vui lòng thử lại sau.'
       : status===400 ? 'Khoảng ngày hoặc cách nhóm báo cáo không hợp lệ.'
       : 'Không thể tải dữ liệu báo cáo. Vui lòng thử lại.';
     super(message);this.name='ReportApiError';this.code=code;this.status=status;

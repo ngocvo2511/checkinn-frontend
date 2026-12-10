@@ -4,7 +4,9 @@ import {reportMonthRange,reportChartRange,reportMonths,reportMonthKey} from '@/l
 
 import { useState, useEffect, useMemo } from 'react';
 import AdminMenu from '@/components/admin/menu/AdminMenu';
-import { revenueApi, AdminSummaryResponse, AdminRevenueResponse, TopHotelItem } from '@/lib/api/revenue';
+import { revenueApi, AdminSummaryResponse, AdminRevenueResponse, TopHotelItem, VerticalsSummaryResponse } from '@/lib/api/revenue';
+
+const VERTICAL_LABELS: Record<string, string> = { HOTEL: 'Khách sạn', BUS: 'Xe khách', TOUR: 'Tour' };
 
 export default function AdminReportsPage() {
   const [loading, setLoading] = useState(true);
@@ -15,6 +17,8 @@ export default function AdminReportsPage() {
   
   const [adminSummary, setAdminSummary] = useState<AdminSummaryResponse | null>(null);
   const [adminRevenue, setAdminRevenue] = useState<AdminRevenueResponse | null>(null);
+  const [verticals, setVerticals] = useState<VerticalsSummaryResponse | null>(null);
+  const [verticalsError, setVerticalsError] = useState<string | null>(null);
 
   // Fetch admin summary and revenue data
   useEffect(() => {
@@ -41,6 +45,16 @@ export default function AdminReportsPage() {
     };
     
     fetchData();
+  }, [dateRange.from, dateRange.to]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setVerticals(null);
+    setVerticalsError(null);
+    revenueApi.getAdminVerticals(dateRange.from, dateRange.to)
+      .then(data => { if (!cancelled) setVerticals(data); })
+      .catch((err: unknown) => { if (!cancelled) setVerticalsError(err instanceof Error ? err.message : 'Không thể tải doanh thu theo lĩnh vực.'); });
+    return () => { cancelled = true; };
   }, [dateRange.from, dateRange.to]);
 
   // Tạo array 6 tháng gần nhất
@@ -213,6 +227,29 @@ export default function AdminReportsPage() {
                 )}
               </section>
             )}
+
+          <section className="rounded-2xl border border-[#E8E9F1] bg-white p-6 shadow-[0_14px_30px_rgba(0,0,0,0.08)]" aria-label="Doanh thu theo lĩnh vực">
+            <h2 className="text-xl font-semibold text-[#1F2226]">Doanh thu theo lĩnh vực</h2>
+            {verticalsError && <p role="alert" className="mt-3 text-sm text-red-600">{verticalsError}</p>}
+            {Array.isArray(verticals?.verticals) && (
+              <div className="mt-4 grid gap-4 md:grid-cols-3">
+                {verticals.verticals.map(item => (
+                  <div key={item.vertical} data-vertical={item.vertical} className="rounded-xl border border-[#E8E9F1] p-4">
+                    <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#8B94A4]">{VERTICAL_LABELS[item.vertical] ?? item.vertical}</p>
+                    {item.unavailable || item.revenue == null ? (
+                      <p className="mt-2 text-sm font-semibold text-[#9A5B00]">Tạm thời không khả dụng</p>
+                    ) : (
+                      <>
+                        <p className="mt-2 text-2xl font-bold">{item.revenue.toLocaleString('vi-VN')} ₫</p>
+                        <p className="mt-1 text-sm text-[#656F81]">Hoa hồng: {(item.commission ?? 0).toLocaleString('vi-VN')} ₫</p>
+                        <p className="text-sm text-[#656F81]">Thực nhận: {(item.netRevenue ?? 0).toLocaleString('vi-VN')} ₫</p>
+                      </>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
 
           {/* Revenue Chart */}
           <section className="rounded-2xl border border-[#E8E9F1] bg-white p-6 shadow-[0_14px_30px_rgba(0,0,0,0.08)]">

@@ -127,6 +127,55 @@ export interface AdminRevenueResponse {
   hotelBreakdown?: HotelRevenueSeries[];
 }
 
+export type OperatorVertical = "BUS" | "TOUR";
+export type ReportVertical = OperatorVertical | "HOTEL";
+export type OperatorGroupBy = "DAY" | "MONTH" | "YEAR";
+
+export interface OperatorListingRevenue {
+  listingId: string;
+  title: string;
+  revenue: number;
+  commission: number;
+  netRevenue: number;
+  soldUnits: number;
+  guestCancellations: number;
+  providerCancellations: number;
+}
+
+export interface OperatorRevenueResponse {
+  vertical: OperatorVertical;
+  operatorId: string;
+  from: string;
+  to: string;
+  groupBy: OperatorGroupBy;
+  totalRevenue: number;
+  totalCommission: number;
+  totalNetRevenue: number;
+  commissionRate: number;
+  soldUnits: number;
+  guestCancellations: number;
+  providerCancellations: number;
+  series: RevenuePoint[];
+  listings: OperatorListingRevenue[];
+}
+
+export type OperatorSummaryResponse = Omit<OperatorRevenueResponse, "series" | "groupBy">;
+
+export interface VerticalRevenueItem {
+  vertical: ReportVertical;
+  unavailable: boolean;
+  revenue: number | null;
+  commission: number | null;
+  netRevenue: number | null;
+}
+
+export interface VerticalsSummaryResponse {
+  from: string;
+  to: string;
+  commissionRate: number;
+  verticals: VerticalRevenueItem[];
+}
+
 const api = axios.create({
   timeout: 15000,
   baseURL: API_BASE_URL,
@@ -141,7 +190,9 @@ api.interceptors.response.use(response=>{
       try {reportMonthKey(point.periodStart);return true;}catch{return false;}
     });
     const data=response.data;
-    const valid=response.config.url.includes('/owner/')
+    const valid=response.config.url.includes('/operator')
+      ? Array.isArray(data?.listings) && typeof data?.totalRevenue==='number' && Number.isFinite(data.totalRevenue) && validPoints(data?.series)
+      : response.config.url.includes('/owner/')
       ? typeof data?.totalRevenue==='number' && Number.isFinite(data.totalRevenue) && Array.isArray(data.hotels) && data.hotels.every((hotel:{revenue?:{data?:unknown}})=>validPoints(hotel?.revenue?.data))
       : validPoints(data?.data);
     if(!valid)throw new ReportApiError('INVALID_RESPONSE',502);
@@ -252,6 +303,38 @@ export const revenueApi = {
     const params: Record<string, string | number> = { from, to };
     if (limit) params.limit = limit;
     const response = await api.get("/api/reports/admin/top-hotels", { params });
+    return response.data;
+  },
+
+  getOperatorRevenue: async (
+    from: string,
+    to: string,
+    groupBy: OperatorGroupBy
+  ): Promise<OperatorRevenueResponse> => {
+    const response = await api.get("/api/reports/operator/revenue", { params: { from, to, groupBy } });
+    return response.data;
+  },
+
+  getOperatorSummary: async (from: string, to: string): Promise<OperatorSummaryResponse> => {
+    const response = await api.get("/api/reports/operator/summary", { params: { from, to } });
+    return response.data;
+  },
+
+  getAdminOperatorRevenue: async (
+    operatorId: string,
+    vertical: OperatorVertical,
+    from: string,
+    to: string,
+    groupBy: OperatorGroupBy
+  ): Promise<OperatorRevenueResponse> => {
+    const response = await api.get(`/api/reports/admin/operators/${encodeURIComponent(operatorId)}/revenue`, {
+      params: { vertical, from, to, groupBy },
+    });
+    return response.data;
+  },
+
+  getAdminVerticals: async (from: string, to: string): Promise<VerticalsSummaryResponse> => {
+    const response = await api.get("/api/reports/admin/verticals", { params: { from, to } });
     return response.data;
   },
 };
