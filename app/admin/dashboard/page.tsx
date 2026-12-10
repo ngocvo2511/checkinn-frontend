@@ -1,4 +1,5 @@
 'use client';
+import { getAccessToken } from '@/lib/auth/token-store';
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -38,7 +39,7 @@ export default function AdminDashboardPage() {
     const fetchStats = async () => {
       if (!isLoading && isAuthenticated && hasAccess) {
         try {
-          const token = localStorage.getItem('token');
+          const token = getAccessToken();
           console.log('Token found:', !!token);
           console.log('Auth state:', { isLoading, isAuthenticated, hasAccess });
           

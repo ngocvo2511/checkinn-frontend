@@ -1,3 +1,4 @@
+import { fetchWithRefresh } from './authed-fetch.ts';
 export class ApiRequestError extends Error {
  readonly status:number; readonly code:string; readonly requestId?:string; readonly fieldErrors:Record<string,string>;
  constructor(status:number,code:string,message:string,requestId?:string,fieldErrors:Record<string,string>={}) {
@@ -30,5 +31,5 @@ export async function responseError(response:Response):Promise<ApiRequestError> 
 }
 /** The deadline remains attached to the response body; mutations are never retried here. */
 export async function bookingFetch(url:string,init:RequestInit={},timeoutMs=15000):Promise<Response> {
- try{return await fetch(url,{...init,signal:AbortSignal.timeout(timeoutMs)});}catch(error){throw transportError(error);}
+ try{return await fetchWithRefresh(url,{...init,signal:AbortSignal.timeout(timeoutMs)});}catch(error){throw transportError(error);}
 }

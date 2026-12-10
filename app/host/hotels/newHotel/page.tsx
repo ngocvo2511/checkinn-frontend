@@ -1,4 +1,5 @@
 'use client';
+import { getAccessToken } from '@/lib/auth/token-store';
 
 import { errorMessage } from '@/lib/error-message';
 
@@ -431,7 +432,7 @@ export default function HostCreateHotelPage() {
       return;
     }
 
-    const token = localStorage.getItem('token');
+    const token = getAccessToken();
     if (!token) {
       showError('Yêu cầu đăng nhập', 'Vui lòng đăng nhập lại tài khoản chủ khách sạn để tiếp tục.');
       return;

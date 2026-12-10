@@ -2,6 +2,7 @@ import type {
   LikeState, PlaceRating, PostInput, ReportGroup, ReportReason, ReportTargetType,
   SocialComment, SocialPage, SocialPost, StayInvitation, UploadedMedia,
 } from '../../types/social.ts';
+import { fetchWithRefresh } from './authed-fetch.ts';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080';
 const BASE = `${API_BASE_URL}/api/social`;
@@ -97,7 +98,7 @@ async function send(path: string, { method = 'GET', token, json, form, timeoutMs
   if (token) headers.Authorization = `Bearer ${token}`;
   if (json !== undefined) headers['Content-Type'] = 'application/json';
   try {
-    return await fetch(`${BASE}${path}`, {
+    return await fetchWithRefresh(`${BASE}${path}`, {
       method, headers, cache: 'no-store',
       body: form ?? (json !== undefined ? JSON.stringify(json) : undefined),
       signal: AbortSignal.timeout(timeoutMs),

@@ -1,4 +1,5 @@
 import type { Page } from '../../types/travel.ts';
+import { fetchWithRefresh } from './authed-fetch.ts';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080';
 
@@ -95,7 +96,7 @@ export function travelRequest(base: string, extraMessages: Record<string, string
     if (token) headers.Authorization = `Bearer ${token}`;
     if (json !== undefined) headers['Content-Type'] = 'application/json';
     try {
-      return await fetch(`${root}${path}`, {
+      return await fetchWithRefresh(`${root}${path}`, {
         method, headers, cache: 'no-store',
         body: json !== undefined ? JSON.stringify(json) : undefined,
         signal: AbortSignal.timeout(15000),

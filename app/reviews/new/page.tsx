@@ -1,4 +1,5 @@
 'use client';
+import { getAccessToken } from '@/lib/auth/token-store';
 
 import { useEffect, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -29,7 +30,7 @@ function NewReviewContent() {
 
   useEffect(() => {
     // Get user token from localStorage
-    const token = localStorage.getItem('token') || localStorage.getItem('authToken');
+    const token = getAccessToken();
     setUserToken(token);
 
     if (!bookingId || !hotelId) {
