@@ -64,7 +64,7 @@ test('admin creates immutable catalog code and reviews a proposal with a recorde
   if(u.pathname.endsWith('/admin/amenity-mappings'))return {json:decision?[]:[request]};
   if(u.pathname.endsWith('/review')){decision=body;return {json:{...request,status:'APPROVED'}};}
  });
- await page.goto('/admin/amenities');await page.getByLabel('Mã tiện nghi',{exact:true}).fill('POOL');await page.getByLabel('Tên tiện nghi',{exact:true}).fill('Hồ bơi');await page.getByRole('button',{name:'Lưu tiện nghi',exact:true}).click();
+ await page.goto('/admin/amenities');await expect(page.getByRole('button',{name:'Sửa WIFI_FREE',exact:true})).toBeVisible();await page.getByLabel('Mã tiện nghi',{exact:true}).fill('POOL');await page.getByLabel('Tên tiện nghi',{exact:true}).fill('Hồ bơi');await page.getByRole('button',{name:'Lưu tiện nghi',exact:true}).click();
  await expect.poll(()=>created?.code).toBe('POOL');expect((created as Record<string, unknown> | null)?.revision).toBe(0);
  const panel=page.getByRole('region',{name:'Duyệt Wi-Fi'});await expect(panel.getByRole('button',{name:'Duyệt mapping',exact:true})).toBeDisabled();await panel.getByLabel('Lý do quyết định').fill('Đã kiểm tra dịch vụ và chính sách');await panel.getByRole('button',{name:'Duyệt mapping',exact:true}).click();
  await expect.poll(()=>decision?.approve).toBe(true);expect((decision as Record<string, unknown> | null)?.revision).toBe(1);expect((decision as Record<string, unknown> | null)?.reason).toContain('Đã kiểm tra');await expect(page.getByText('Không có yêu cầu ở trang này.')).toBeVisible();
