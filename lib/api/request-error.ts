@@ -1,8 +1,8 @@
 import { fetchWithRefresh } from './authed-fetch.ts';
 export class ApiRequestError extends Error {
- readonly status:number; readonly code:string; readonly requestId?:string; readonly fieldErrors:Record<string,string>;
- constructor(status:number,code:string,message:string,requestId?:string,fieldErrors:Record<string,string>={}) {
-  super(message);this.name='ApiRequestError';this.status=status;this.code=code;this.requestId=requestId;this.fieldErrors=fieldErrors;
+ readonly status:number; readonly code:string; readonly requestId?:string; readonly fieldErrors:Record<string,string>; readonly retryAfterSeconds?:number;
+ constructor(status:number,code:string,message:string,requestId?:string,fieldErrors:Record<string,string>={},retryAfterSeconds?:number) {
+  super(message);this.name='ApiRequestError';this.status=status;this.code=code;this.requestId=requestId;this.fieldErrors=fieldErrors;this.retryAfterSeconds=retryAfterSeconds;
  }
 }
 const codes:Record<number,string>={400:'INVALID_REQUEST',401:'UNAUTHORIZED',403:'FORBIDDEN',404:'NOT_FOUND',409:'CONFLICT',429:'RATE_LIMITED',502:'DEPENDENCY_UNAVAILABLE',503:'DEPENDENCY_UNAVAILABLE',504:'DEPENDENCY_TIMEOUT'};
@@ -27,7 +27,8 @@ export async function responseError(response:Response):Promise<ApiRequestError> 
   else if(text.trim()&&!/^[\s]*[<{\[]/.test(text)&&text.length<=1000)message=text;
   if(body.fieldErrors&&typeof body.fieldErrors==='object'&&!Array.isArray(body.fieldErrors))for(const [key,value]of Object.entries(body.fieldErrors))if(typeof value==='string')fields[key]=value;
  }
- return new ApiRequestError(response.status,code,message,requestId,fields);
+ const retryAfter=Number.parseInt(response.headers.get('Retry-After')??'',10);
+ return new ApiRequestError(response.status,code,message,requestId,fields,Number.isFinite(retryAfter)&&retryAfter>=0?retryAfter:undefined);
 }
 /** The deadline remains attached to the response body; mutations are never retried here. */
 export async function bookingFetch(url:string,init:RequestInit={},timeoutMs=15000):Promise<Response> {
