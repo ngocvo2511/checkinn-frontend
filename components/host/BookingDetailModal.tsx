@@ -34,6 +34,11 @@ export default function BookingDetailModal({
 
   if (!isOpen || !booking) return null;
 
+  const close = () => {
+    setConfirmingNoShow(false);
+    onClose();
+  };
+
   const formatDate = (dateString: string) => {
     if (!dateString) return 'N/A';
     return new Date(dateString).toLocaleDateString('vi-VN', {
@@ -81,7 +86,7 @@ export default function BookingDetailModal({
       setSuccessMessage('Xác nhận thanh toán thành công!');
       setTimeout(() => {
         onBookingUpdated?.();
-        onClose();
+        close();
       }, 1500);
     } catch (error) {
       setPaymentError(error instanceof Error ? error.message : 'Lỗi khi xác nhận thanh toán');
@@ -99,7 +104,7 @@ export default function BookingDetailModal({
       setSuccessMessage('Cập nhật trạng thái thành công!');
       setTimeout(() => {
         onBookingUpdated?.();
-        onClose();
+        close();
       }, 1500);
     } catch (error) {
       setStatusError(statusChangeErrorMessage(error, 'Lỗi khi cập nhật trạng thái'));
@@ -116,7 +121,7 @@ export default function BookingDetailModal({
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
           style={backdropStyle}
-          onClick={onClose}
+          onClick={close}
         >
           <div
             className="relative bg-white rounded-2xl shadow-xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden"
@@ -125,7 +130,7 @@ export default function BookingDetailModal({
             <div className="bg-gradient-to-r from-[#0F172A] to-[#1F2937] px-6 py-4 flex items-center justify-between border-b border-[#E8E9F1] flex-shrink-0">
               <h2 className="text-lg font-bold text-white">Chi tiết đơn đặt phòng</h2>
               <button
-                onClick={onClose}
+                onClick={close}
                 className="text-white hover:bg-white hover:bg-opacity-20 rounded-full p-2 transition"
                 aria-label="Đóng"
               >
@@ -300,7 +305,7 @@ export default function BookingDetailModal({
               )}
 
               <button
-                onClick={onClose}
+                onClick={close}
                 className="flex-1 bg-[#F3F4F6] hover:bg-[#E5E7EB] text-[#0F172A] font-semibold py-2 px-4 rounded-lg transition"
               >
                 Đóng

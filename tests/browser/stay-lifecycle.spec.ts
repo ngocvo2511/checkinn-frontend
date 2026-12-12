@@ -113,3 +113,39 @@ test('host sees the latest hotel only and no check-in for a future arrival', asy
   await page.getByText('Guest Today', { exact: true }).click();
   await expect(page.getByRole('button', { name: 'Nhận phòng' })).toBeVisible();
 });
+
+test('a pending no-show confirmation does not carry over to the next booking', async ({ page }) => {
+  const owner = '00000000-0000-4000-8000-0000000000f3';
+  await page.addInitScript(({ owner }) => {
+    localStorage.setItem('token', 'synthetic-owner-token');
+    localStorage.setItem('user', JSON.stringify({ userId: owner, role: 'OWNER', fullName: 'Synthetic Owner' }));
+  }, { owner });
+  const list = [
+    booking('first-booking', 'CONFIRMED', { hotelId: 'hotel-a', contactName: 'Guest One', checkInDate: dateOffset(0), checkOutDate: dateOffset(2) }),
+    booking('second-booking', 'CONFIRMED', { hotelId: 'hotel-a', contactName: 'Guest Two', checkInDate: dateOffset(0), checkOutDate: dateOffset(2) }),
+  ];
+  let statusWrites = 0;
+  await page.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.port === '8080') {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      if (url.pathname === '/api/hotel/hotels/owner') return route.fulfill({ headers, json: [{ id: 'hotel-a', name: 'Hotel A', roomTypes: [] }] });
+      if (url.pathname === '/api/bookings/hotel/hotel-a') return route.fulfill({ headers, json: list });
+      if (url.pathname.endsWith('/status')) { statusWrites++; return route.fulfill({ headers, json: list[0] }); }
+      return route.fulfill({ headers, json: [] });
+    }
+    if (url.origin !== 'http://127.0.0.1:3300') return route.abort();
+    if (url.pathname === '/api/auth/session') return route.fulfill({ json: null });
+    return route.continue();
+  });
+  await page.goto('/host/bookings');
+  await page.getByText('Guest One', { exact: true }).click();
+  await page.getByRole('button', { name: 'Khách không đến', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Xác nhận không đến', exact: true })).toBeVisible();
+  await page.mouse.click(5, 5);
+  await expect(page.getByRole('heading', { name: 'Chi tiết đơn đặt phòng' })).toHaveCount(0);
+  await page.getByText('Guest Two', { exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Chi tiết đơn đặt phòng' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Xác nhận không đến', exact: true })).toHaveCount(0);
+  expect(statusWrites).toBe(0);
+});

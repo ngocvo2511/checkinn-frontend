@@ -265,6 +265,7 @@ export default function BookingsList({ bookings, isLoading, onBookingUpdated }: 
       </div>
 
       <BookingDetailModal
+        key={selectedBooking?.id}
         booking={selectedBooking}
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}

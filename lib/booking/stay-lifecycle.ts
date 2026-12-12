@@ -45,7 +45,8 @@ export function cancelErrorMessage(error: unknown, fallback = 'Không thể hủ
   if (error !== null && typeof error === 'object' && 'status' in error) {
     if (error.status === 409) return CANCEL_PAST_DEADLINE_MESSAGE;
     if (error.status === 400) return CANCEL_INVALID_STATE_MESSAGE;
-    if (error.status === 403 && 'message' in error && typeof error.message === 'string' && error.message) return error.message;
+    const passthrough = error.status === 0 || error.status === 401 || (typeof error.status === 'number' && error.status >= 500);
+    if (passthrough && 'message' in error && typeof error.message === 'string' && error.message) return error.message;
   }
   return fallback;
 }

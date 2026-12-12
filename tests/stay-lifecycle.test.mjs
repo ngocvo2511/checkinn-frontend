@@ -44,7 +44,8 @@ test('guest cancellation statuses', () => {
 
 test('error messages', () => {
   assert.equal(cancelErrorMessage({ status: 409, message: 'x' }), CANCEL_PAST_DEADLINE_MESSAGE);
-  assert.equal(cancelErrorMessage({ status: 403, message: 'Không có quyền' }), 'Không có quyền');
+  assert.equal(cancelErrorMessage({ status: 403, message: 'Forbidden' }), 'Không thể hủy đặt phòng lúc này. Vui lòng thử lại.');
+  for (const status of [0, 401, 503]) assert.equal(cancelErrorMessage({ status, message: 'Thông báo' }), 'Thông báo');
   assert.equal(cancelErrorMessage({ status: 400, message: 'Booking cannot be cancelled in its current state' }), 'Không thể hủy đơn ở trạng thái hiện tại');
   assert.match(statusChangeErrorMessage({ code: 'BEFORE_ARRIVAL', message: 'x' }, 'f'), /Chưa đến ngày nhận phòng/);
   assert.match(statusChangeErrorMessage({ code: 'AFTER_DEPARTURE' }, 'f'), /quá ngày trả phòng/);
