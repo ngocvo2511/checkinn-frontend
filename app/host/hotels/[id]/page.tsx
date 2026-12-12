@@ -14,7 +14,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {VerificationDocumentBoundary} from '@/components/VerificationDocumentBoundary';
 import HostMenu from "@/components/host/menu/HostMenu";
-import { hotelApi, type City, Hotel as ApiHotel, RoomType, MediaAsset, HotelVerificationDocuments } from "@/lib/api/hotels";
+import { hotelApi, type City, Hotel as ApiHotel, RoomType, MediaAsset, HotelVerificationDocuments, LegalChange } from "@/lib/api/hotels";
 import NotificationModal, { useNotificationModal } from "@/components/NotificationModal";
 
 type AmenityFormCategory = {
@@ -185,6 +185,7 @@ export default function HostHotelDetailPage() {
   const [verificationDocsError,setVerificationDocsError]=useState<string|null>(null);
   const [documentsLoading,setDocumentsLoading]=useState(false);
   const documentGeneration=useRef(0);
+  const [legalChanges, setLegalChanges] = useState<LegalChange[]>([]);
   const [showDocModal, setShowDocModal] = useState(false);
   const [docSaving, setDocSaving] = useState(false);
   const [docError, setDocError] = useState<string | null>(null);
@@ -295,6 +296,8 @@ export default function HostHotelDetailPage() {
       const docs=await hotelApi.getHotelDocuments(hotelId);
       if(generation!==documentGeneration.current)return;
       setVerificationDocs(docs);
+      setLegalChanges(await hotelApi.getLegalChanges(hotelId).catch(()=>[]));
+      if(generation!==documentGeneration.current)return;
       setDocForm({businessLicenseNumber:docs.businessLicenseNumber||'',taxId:docs.taxId||'',
         operationLicenseNumber:docs.operationLicenseNumber||'',ownerIdentityNumber:docs.ownerIdentityNumber||''});
     }catch{
@@ -775,6 +778,28 @@ export default function HostHotelDetailPage() {
     try {
       const token = getAccessToken();
       if (!token) throw new Error('Vui lòng đăng nhập để xem khách sạn.');
+      if (hotel.approvedStatus === 'APPROVED') {
+        // An approved hotel stays public on its verified values until an admin reviews the request.
+        const request = new FormData();
+        request.append('businessLicenseNumber', docForm.businessLicenseNumber.trim());
+        request.append('taxId', docForm.taxId.trim());
+        request.append('operationLicenseNumber', docForm.operationLicenseNumber.trim());
+        request.append('ownerIdentityNumber', docForm.ownerIdentityNumber.trim());
+        if (newBusinessLicenseFile) request.append('businessLicense', newBusinessLicenseFile);
+        if (newOperationLicenseFile) request.append('operationLicense', newOperationLicenseFile);
+        if (newOwnerIdentityFrontFile) request.append('ownerIdentityFront', newOwnerIdentityFrontFile);
+        if (newOwnerIdentityBackFile) request.append('ownerIdentityBack', newOwnerIdentityBackFile);
+        await hotelApi.proposeLegalChange(hotel.id, request);
+        setNewBusinessLicenseFile(null);
+        setNewOperationLicenseFile(null);
+        setNewOwnerIdentityFrontFile(null);
+        setNewOwnerIdentityBackFile(null);
+        setShowDocModal(false);
+        setSuccessMessage('Đã gửi yêu cầu thay đổi giấy tờ. Thông tin hiện tại vẫn được áp dụng cho đến khi quản trị viên duyệt.');
+        setTimeout(() => setSuccessMessage(null), 5000);
+        await loadVerificationDocuments();
+        return;
+      }
       // 1. Update legal numbers
       await hotelApi.updateHotel(hotel.id, {
         name: hotel.name,
@@ -1153,6 +1178,17 @@ export default function HostHotelDetailPage() {
               </button>
             </div>
 
+            {(() => {
+              const open = legalChanges.find(c => c.status === 'PENDING');
+              const lastRejected = !open ? legalChanges.filter(c => c.status === 'REJECTED').sort((a, b) => (b.decidedAt || b.createdAt).localeCompare(a.decidedAt || a.createdAt))[0] : undefined;
+              if (open) return <div role="status" className="mb-4 rounded-xl border border-[#A65628]/20 bg-[#FFF3D5] p-4 text-sm text-[#A65628]">
+                Yêu cầu thay đổi giấy tờ đang chờ quản trị viên duyệt (gửi lúc {new Date(open.createdAt).toLocaleString('vi-VN')}). Thông tin bên dưới vẫn là thông tin đã được duyệt.
+              </div>;
+              if (lastRejected) return <div role="alert" className="mb-4 rounded-xl border border-[#9C1F23]/20 bg-[#FFE8E6] p-4 text-sm text-[#9C1F23]">
+                Yêu cầu thay đổi giấy tờ gần nhất đã bị từ chối{lastRejected.reason ? `: ${lastRejected.reason}` : '.'}
+              </div>;
+              return null;
+            })()}
             <VerificationDocumentBoundary loading={documentsLoading} error={verificationDocsError} onRetry={()=>void loadVerificationDocuments()}>
             <div className="space-y-4">
               {/* Thông tin đăng ký */}
@@ -2493,7 +2529,9 @@ export default function HostHotelDetailPage() {
                 )}
 
                 <div className="rounded-xl bg-[#FFF3D5] border border-[#A65628]/20 p-4 text-xs text-[#A65628] leading-relaxed">
-                  Lưu ý: Sau khi bạn cập nhật thông tin hoặc tải lên giấy tờ mới, hồ sơ khách sạn sẽ được chuyển sang trạng thái <strong>Chờ duyệt (PENDING)</strong> để Quản trị viên tiến hành thẩm định và kích hoạt lại.
+                  {hotel?.approvedStatus === 'APPROVED'
+                    ? <>Lưu ý: Khách sạn đang được duyệt sẽ tiếp tục hiển thị với thông tin hiện tại. Thay đổi của bạn được gửi thành <strong>yêu cầu thay đổi giấy tờ</strong> và chỉ có hiệu lực sau khi Quản trị viên duyệt.</>
+                    : <>Lưu ý: Sau khi bạn cập nhật thông tin hoặc tải lên giấy tờ mới, hồ sơ khách sạn sẽ được chuyển sang trạng thái <strong>Chờ duyệt (PENDING)</strong> để Quản trị viên tiến hành thẩm định và kích hoạt lại.</>}
                 </div>
 
                 {/* 1. Thông tin đăng ký */}
