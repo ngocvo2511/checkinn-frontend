@@ -2,7 +2,7 @@
 import { getAccessToken } from '@/lib/auth/token-store';
 
 import { errorMessage } from '@/lib/error-message';
-import { canStartPayment, holdSecondsRemaining } from "@/lib/booking/payment-state";
+import { canStartPayment, holdAllowsVnPay, holdSecondsRemaining, HOLD_TOO_SHORT_MESSAGE, REFUND_PENDING_MESSAGE, vnPayInitMessage } from "@/lib/booking/payment-state";
 
 import { useSearchParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -49,6 +49,7 @@ export default function PaymentPage() {
 
   const [booking, setBooking] = useState<BookingResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
   const [fetchingBooking, setFetchingBooking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -68,6 +69,7 @@ export default function PaymentPage() {
     return () => { active = false; };
   }, []);
   const isPayableStatus = canStartPayment(booking);
+  const refundPending = booking?.paidReservationStatus === "V1_REFUND_PENDING";
 
   const taxAndFees = 0;
   const derivedItem = booking?.items?.[0];
@@ -140,6 +142,7 @@ export default function PaymentPage() {
 
   useEffect(() => {
     if (!booking) return;
+    if (refundPending) return;
     if (!isPayableStatus) {
       if (booking.onsiteReservationStatus != null) {
         router.replace(`/booking/payment/hotel-confirm?bookingId=${booking.id}`);
@@ -157,7 +160,7 @@ export default function PaymentPage() {
     } else if (booking.status === "PENDING" && !error) {
       // Show info message for retry scenario
     }
-  }, [booking, isPayableStatus, router, error]);
+  }, [booking, isPayableStatus, refundPending, router, error]);
 
   useEffect(() => {
     const recompute = () => setTimeRemaining(holdSecondsRemaining(booking?.holdExpiresAt));
@@ -189,6 +192,14 @@ export default function PaymentPage() {
     };
   }, [bookingId, user, authLoading]);
 
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => { if (event.persisted) setRedirecting(false); };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
+
+  const vnpayTooShort = paymentMethod === "vnpay" && timeRemaining !== null && timeRemaining > 0 && !holdAllowsVnPay(timeRemaining);
+
   const formatTime = (seconds: number) => {
     const h = Math.floor(seconds / 3600);
     const m = Math.floor((seconds % 3600) / 60);
@@ -211,21 +222,29 @@ export default function PaymentPage() {
       return;
     }
 
+    if (paymentMethod === "vnpay" && !holdAllowsVnPay(timeRemaining)) {
+      setError(HOLD_TOO_SHORT_MESSAGE);
+      return;
+    }
+
     setLoading(true);
     setError(null);
     setSuccessMessage(null);
+    let navigating = false;
     try {
       if (paymentMethod === "hotel") {
         await bookingApi.createPayment(bookingId, displayTotalPrice, "HOTEL");
         router.push(`/booking/payment/hotel-confirm?bookingId=${bookingId}`);
       } else {
         const resp = await bookingApi.initVnPay(bookingId);
+        navigating = true;
+        setRedirecting(true);
         window.location.href = resp.redirectUrl;
       }
     } catch (err: unknown) {
-      setError(errorMessage(err) || "Thanh toán thất bại");
+      setError(vnPayInitMessage(err, "Thanh toán thất bại"));
     } finally {
-      setLoading(false);
+      if (!navigating) setLoading(false);
     }
   };
 
@@ -358,16 +377,18 @@ export default function PaymentPage() {
                 {voucherMessage && <p className="text-sm text-[#2563EB]">{voucherMessage}</p>}
               </div>
 
-              {error && <p className="text-sm text-red-600">{error}</p>}
+              {vnpayTooShort && !error && <p className="text-sm text-red-600">{HOLD_TOO_SHORT_MESSAGE}</p>}
+              {refundPending ? <p className="text-sm text-red-600">{REFUND_PENDING_MESSAGE}</p>
+                : error && <p className="text-sm text-red-600">{error}</p>}
               {successMessage && <p className="text-sm text-green-600">{successMessage}</p>}
               <button
                 onClick={handleConfirm}
-                disabled={loading || fetchingBooking || !isPayableStatus || timeRemaining === null || timeRemaining <= 0}
+                disabled={loading || redirecting || vnpayTooShort || fetchingBooking || !isPayableStatus || timeRemaining === null || timeRemaining <= 0}
                 className={`w-full rounded-lg px-4 py-3 text-white font-semibold shadow transition ${
-                  loading || fetchingBooking ? "bg-[#93C5FD]" : "bg-[#2563EB] hover:bg-[#1D4ED8]"
+                  loading || redirecting || fetchingBooking ? "bg-[#93C5FD]" : "bg-[#2563EB] hover:bg-[#1D4ED8]"
                 }`}
               >
-                {loading ? "Đang xử lý..." : "Xác nhận thanh toán"}
+                {loading || redirecting ? "Đang xử lý..." : "Xác nhận thanh toán"}
               </button>
             </div>
 

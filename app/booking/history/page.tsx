@@ -8,7 +8,7 @@ import Footer from "@/components/Footer";
 import UserSidebar from "@/components/UserSidebar";
 import { loginHref } from "@/lib/community/login";
 import { bookingApi, type BookingResponse } from "@/lib/api/booking";
-import { canStartPayment } from "@/lib/booking/payment-state";
+import { canStartPayment, REFUND_PENDING_MESSAGE } from "@/lib/booking/payment-state";
 import { type AuthResponse } from "@/lib/api/auth";
 import { reviewApi } from "@/lib/api/reviews";
 import hotelApi from "@/lib/api/hotels";
@@ -329,6 +329,9 @@ export default function BookingHistoryPage() {
                             <span>Khách: {booking.adults} người lớn, {booking.children} trẻ em</span>
                           </div>
                           <div className="text-sm text-[#4B5563]">Tạo lúc: {formatDate(booking.createdAt)}</div>
+                          {booking.paidReservationStatus === "V1_REFUND_PENDING" ? (
+                            <div className="text-sm text-amber-700">{REFUND_PENDING_MESSAGE}</div>
+                          ) : null}
                         </div>
 
                         <div className="flex flex-col gap-3 w-full lg:w-auto lg:items-end">

@@ -69,3 +69,21 @@ test('committed paid recovery is distinct from room success and never enables a 
   assert.equal(paymentOutcome('COMPLETED','CONFIRMED','V1_CONFIRMED').status,'success');
   assert.equal(paymentOutcome('COMPLETED','CANCELLED','V1_RELEASED').status,'pending');
 });
+
+import { holdAllowsVnPay, vnPayInitMessage, paidReservationMessage, REFUND_PENDING_MESSAGE } from '../lib/booking/payment-state.ts';
+
+test('VNPay needs at least three minutes of hold and HOLD_TOO_SHORT maps to the guest message', () => {
+  assert.equal(holdAllowsVnPay(null), false);
+  assert.equal(holdAllowsVnPay(179), false);
+  assert.equal(holdAllowsVnPay(180), true);
+  assert.equal(vnPayInitMessage({ code: 'HOLD_TOO_SHORT', message: 'raw' }, 'x'), 'Không đủ thời gian thanh toán, vui lòng đặt lại');
+  assert.equal(vnPayInitMessage({ code: 'CONFLICT', message: 'raw' }, 'x'), 'raw');
+  assert.equal(vnPayInitMessage(null, 'x'), 'x');
+});
+
+test('refund pending replaces the generic paid-reservation message and blocks a new payment', () => {
+  const booking = { status: 'PENDING_PAYMENT', paidAmount: 0, paidReservationStatus: 'V1_REFUND_PENDING' };
+  assert.equal(paidReservationMessage(booking), REFUND_PENDING_MESSAGE);
+  assert.equal(paidReservationMessage({ ...booking, status: 'CANCELLED' }), REFUND_PENDING_MESSAGE);
+  assert.equal(canStartPayment(booking), false);
+});

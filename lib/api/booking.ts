@@ -46,7 +46,7 @@ export interface CancellationPolicyDetails {
 }
 
 export interface BookingResponse {
-  paidReservationStatus?: "V1_PENDING" | "V1_CONFIRMED" | "V1_REVIEW_REQUIRED" | "V1_RELEASED" | null;
+  paidReservationStatus?: "V1_PENDING" | "V1_CONFIRMED" | "V1_REVIEW_REQUIRED" | "V1_RELEASED" | "V1_REFUND_PENDING" | null;
   onsiteReservationStatus?: "V1_PENDING" | "V1_CONFIRMED" | "V1_RELEASED" | "V1_REVIEW_REQUIRED" | null;
   id: string;
   bookingMode?: 'STANDALONE' | 'ORDER_BACKED' | null;
