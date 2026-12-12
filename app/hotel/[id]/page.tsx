@@ -2,6 +2,7 @@
 import { getAccessToken } from '@/lib/auth/token-store';
 
 import { errorMessage } from '@/lib/error-message';
+import { otpRateLimit, useOtpCooldown } from '@/lib/otp-rate-limit';
 
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams, useRouter } from "next/navigation";
@@ -1821,6 +1822,7 @@ function SignupModal({ onClose, onSwitchToLogin }: { onClose: () => void; onSwit
   const [otpLoading, setOtpLoading] = useState(false);
   const [otpError, setOtpError] = useState("");
   const [verifiedWithoutSession, setVerifiedWithoutSession] = useState(false);
+  const otpCooldown = useOtpCooldown();
 
   const handleSubmit = async () => {
     if (!fullName || !username || !email || !password || !confirmPassword) {
@@ -1884,7 +1886,9 @@ function SignupModal({ onClose, onSwitchToLogin }: { onClose: () => void; onSwit
         setOtpError(response.message || "Xác thực OTP thất bại");
       }
     } catch (err: unknown) {
-      setOtpError(errorMessage(err) || "Xác thực OTP thất bại");
+      const limited = otpRateLimit(err);
+      if (limited) otpCooldown.block(limited.seconds);
+      setOtpError(limited?.message || errorMessage(err) || "Xác thực OTP thất bại");
     } finally {
       setOtpLoading(false);
     }
@@ -1903,7 +1907,9 @@ function SignupModal({ onClose, onSwitchToLogin }: { onClose: () => void; onSwit
         setOtpError(response.message || "Không thể gửi lại OTP");
       }
     } catch (err: unknown) {
-      setOtpError(errorMessage(err) || "Không thể gửi lại OTP");
+      const limited = otpRateLimit(err);
+      if (limited) otpCooldown.block(limited.seconds);
+      setOtpError(limited?.message || errorMessage(err) || "Không thể gửi lại OTP");
     } finally {
       setOtpLoading(false);
     }
@@ -2031,7 +2037,7 @@ function SignupModal({ onClose, onSwitchToLogin }: { onClose: () => void; onSwit
             <button
               type="button"
               onClick={handleVerifyOtp}
-              disabled={otpLoading || otpDigits.some(d => !d)}
+              disabled={otpLoading || otpCooldown.blocked || otpDigits.some(d => !d)}
               className="w-full rounded-xl bg-[#0057FF] py-3.5 text-sm font-semibold text-white shadow-sm hover:bg-[#0046CC] disabled:opacity-50 disabled:cursor-not-allowed transition"
             >
               {otpLoading ? (
@@ -2052,7 +2058,7 @@ function SignupModal({ onClose, onSwitchToLogin }: { onClose: () => void; onSwit
               <button
                 type="button"
                 onClick={handleResendOtp}
-                disabled={otpLoading}
+                disabled={otpLoading || otpCooldown.blocked}
                 className="text-sm font-semibold text-[#0057FF] hover:underline disabled:opacity-50 transition"
               >
                 Gửi lại

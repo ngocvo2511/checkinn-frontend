@@ -31,7 +31,7 @@ export function useAuth() {
     catch (error) {
       // 400/401 mean the server no longer honours this token, so there is nothing left to revoke. Anything else may leave the token live.
       const settled=error instanceof ApiRequestError && (error.status===400 || error.status===401);
-      if (!settled) {startSessionRefresh();window.dispatchEvent(new Event(LOGOUT_FAILED));return false;}
+      if (!settled) {rescheduleSessionRefresh();window.dispatchEvent(new Event(LOGOUT_FAILED));return false;}
     }
     clearSession(localStorage);announce();return true;
   },[]);

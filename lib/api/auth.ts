@@ -128,6 +128,7 @@ export const authApi = {
   verifyOtp: async (email: string, otpCode: string, purpose?: 'REGISTER'): Promise<VerifyOtpResponse> => {
     const response = await bookingFetch(`${API_BASE_URL}/otp/verify`, {
       method: 'POST',
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
       },
