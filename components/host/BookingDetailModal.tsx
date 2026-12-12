@@ -1,6 +1,7 @@
 'use client';
 
 import { canRecordOnsiteReceipt } from '@/lib/booking/payment-state';
+import { hostActions, statusChangeErrorMessage } from '@/lib/booking/stay-lifecycle';
 import { useState } from 'react';
 import { BookingResponse } from '@/lib/api/booking';
 import { bookingApi } from '@/lib/api/booking';
@@ -68,26 +69,7 @@ export default function BookingDetailModal({
 
   const canConfirmPayment = () => canRecordOnsiteReceipt(booking);
 
-  const canChangeStatus = () => {
-    if (!['CONFIRMED', 'CHECKED_IN'].includes(booking.status)) return false;
-
-    if (booking.status === 'CONFIRMED') {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const checkInDate = new Date(booking.checkInDate);
-      checkInDate.setHours(0, 0, 0, 0);
-
-      return checkInDate <= today;
-    }
-
-    return true;
-  };
-
-  const getNextStatus = () => {
-    if (booking.status === 'CONFIRMED') return 'CHECKED_IN';
-    if (booking.status === 'CHECKED_IN') return 'CHECKED_OUT';
-    return null;
-  };
+  const actions = hostActions(booking);
 
   const handleConfirmPayment = async () => {
     setIsConfirmingPayment(true);
@@ -107,9 +89,7 @@ export default function BookingDetailModal({
     }
   };
 
-  const handleChangeStatus = async (nextStatus: string | null = getNextStatus()) => {
-    if (!nextStatus) return;
-
+  const handleChangeStatus = async (nextStatus: string) => {
     setIsChangingStatus(true);
     setStatusError(null);
     setSuccessMessage(null);
@@ -121,14 +101,13 @@ export default function BookingDetailModal({
         onClose();
       }, 1500);
     } catch (error) {
-      setStatusError(error instanceof Error ? error.message : 'Lỗi khi cập nhật trạng thái');
+      setStatusError(statusChangeErrorMessage(error, 'Lỗi khi cập nhật trạng thái'));
     } finally {
       setIsChangingStatus(false);
     }
   };
 
   const debtAmount = (booking.totalAmount || 0) - (booking.paidAmount || 0);
-  const nextStatus = getNextStatus();
 
   return (
     <>
@@ -283,21 +262,26 @@ export default function BookingDetailModal({
                 </button>
               )}
 
-              {booking.onsiteReservationStatus === 'V1_CONFIRMED' && booking.status === 'CONFIRMED' && canChangeStatus() && (
+              {actions.includes('NO_SHOW') && (
                 <button onClick={() => void handleChangeStatus('NO_SHOW')} disabled={isChangingStatus}
                   className="flex-1 bg-amber-600 text-white font-semibold py-2 px-4 rounded-lg">Khách không đến</button>
               )}
-              {canChangeStatus() && nextStatus && (
+              {actions.includes('CHECK_IN') && (
                 <button
-                  onClick={() => void handleChangeStatus()}
+                  onClick={() => void handleChangeStatus('CHECKED_IN')}
                   disabled={isChangingStatus}
                   className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 text-white font-semibold py-2 px-4 rounded-lg transition"
                 >
-                  {isChangingStatus
-                    ? 'Đang cập nhật...'
-                    : nextStatus === 'CHECKED_IN'
-                      ? 'Nhận phòng'
-                      : 'Trả phòng'}
+                  {isChangingStatus ? 'Đang cập nhật...' : 'Nhận phòng'}
+                </button>
+              )}
+              {actions.includes('CHECK_OUT') && (
+                <button
+                  onClick={() => void handleChangeStatus('CHECKED_OUT')}
+                  disabled={isChangingStatus}
+                  className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 text-white font-semibold py-2 px-4 rounded-lg transition"
+                >
+                  {isChangingStatus ? 'Đang cập nhật...' : 'Trả phòng'}
                 </button>
               )}
 

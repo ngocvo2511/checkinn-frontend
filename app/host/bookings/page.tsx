@@ -1,7 +1,7 @@
 'use client';
 import { getAccessToken } from '@/lib/auth/token-store';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import HostMenu from '@/components/host/menu/HostMenu';
 import BookingsList from '@/components/host/BookingsList';
@@ -22,6 +22,7 @@ export default function HostBookingsPage() {
   const [selectedHotelId, setSelectedHotelId] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const requestId = useRef(0);
 
   useEffect(() => {
     if (!isAuthLoading) {
@@ -67,37 +68,34 @@ export default function HostBookingsPage() {
     fetchHotels();
   }, [isAuthLoading, hasAccess]);
 
+  const loadBookings = async (hotelId: string, isCurrent: () => boolean, showLoading: boolean) => {
+    try {
+      if (showLoading) setIsLoading(true);
+      const data = await bookingApi.getHotelBookings(hotelId);
+      if (!isCurrent()) return;
+      setBookings(Array.isArray(data) ? data : []);
+    } catch (err: unknown) {
+      if (!isCurrent()) return;
+      console.error('Failed to fetch bookings:', err);
+      setError(getErrorMessage(err, 'Không thể tải danh sách đơn đặt phòng.'));
+    } finally {
+      if (isCurrent() && showLoading) setIsLoading(false);
+    }
+  };
+
   useEffect(() => {
+    setBookings([]);
+    setError(null);
     if (!selectedHotelId) return;
-
-    const fetchBookings = async () => {
-      try {
-        setIsLoading(true);
-        const data = await bookingApi.getHotelBookings(selectedHotelId);
-        setBookings(Array.isArray(data) ? data : []);
-      } catch (err: unknown) {
-        console.error('Failed to fetch bookings:', err);
-        setError(getErrorMessage(err, 'Không thể tải danh sách đơn đặt phòng.'));
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchBookings();
+    const request = ++requestId.current;
+    void loadBookings(selectedHotelId, () => requestId.current === request, true);
   }, [selectedHotelId]);
 
   const handleBookingUpdated = () => {
-    if (selectedHotelId) {
-      const fetchBookings = async () => {
-        try {
-          const data = await bookingApi.getHotelBookings(selectedHotelId);
-          setBookings(Array.isArray(data) ? data : []);
-        } catch (err: unknown) {
-          console.error('Failed to fetch bookings:', err);
-        }
-      };
-      fetchBookings();
-    }
+    if (!selectedHotelId) return;
+    const request = ++requestId.current;
+    setError(null);
+    void loadBookings(selectedHotelId, () => requestId.current === request, false);
   };
 
   const stats = useMemo(() => {

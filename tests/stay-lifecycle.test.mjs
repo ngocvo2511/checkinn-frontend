@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { hostActions, vietnamToday, canGuestCancel, cancelErrorMessage, statusChangeErrorMessage, freeCancellationLabel, CANCEL_PAST_DEADLINE_MESSAGE } from '../lib/booking/stay-lifecycle.ts';
+
+const at = iso => new Date(iso);
+const booking = (status, checkInDate, checkOutDate, extra = {}) => ({ status, checkInDate, checkOutDate, ...extra });
+
+test('Vietnam date rolls over at 17:00 UTC', () => {
+  assert.equal(vietnamToday(at('2026-12-12T16:59:00Z')), '2026-12-12');
+  assert.equal(vietnamToday(at('2026-12-12T17:00:00Z')), '2026-12-13');
+});
+
+test('check-in only from arrival day until before departure day', () => {
+  const b = booking('CONFIRMED', '2026-12-13', '2026-12-15');
+  assert.deepEqual(hostActions(b, at('2026-12-12T16:00:00Z')), []);
+  assert.deepEqual(hostActions(b, at('2026-12-12T17:00:00Z')), ['CHECK_IN']);
+  assert.deepEqual(hostActions(b, at('2026-12-14T16:59:00Z')), ['CHECK_IN']);
+  assert.deepEqual(hostActions(b, at('2026-12-14T17:00:00Z')), []);
+});
+
+test('no-show is offered for confirmed onsite bookings from the arrival day', () => {
+  const b = booking('CONFIRMED', '2026-12-13', '2026-12-15', { onsiteReservationStatus: 'V1_CONFIRMED' });
+  assert.deepEqual(hostActions(b, at('2026-12-12T16:00:00Z')), []);
+  assert.deepEqual(hostActions(b, at('2026-12-13T00:00:00Z')), ['CHECK_IN', 'NO_SHOW']);
+  assert.deepEqual(hostActions(b, at('2026-12-20T00:00:00Z')), ['NO_SHOW']);
+});
+
+test('check-out is allowed early but not before arrival', () => {
+  const b = booking('CHECKED_IN', '2026-12-13', '2026-12-15');
+  assert.deepEqual(hostActions(b, at('2026-12-13T00:00:00Z')), ['CHECK_OUT']);
+  assert.deepEqual(hostActions(b, at('2026-12-30T00:00:00Z')), ['CHECK_OUT']);
+  assert.deepEqual(hostActions(b, at('2026-12-12T00:00:00Z')), []);
+});
+
+test('other statuses and unreadable dates offer nothing', () => {
+  assert.deepEqual(hostActions(booking('CHECKED_OUT', '2026-12-01', '2026-12-02'), at('2026-12-12T00:00:00Z')), []);
+  assert.deepEqual(hostActions(booking('CONFIRMED', 'bad', '2026-12-02'), at('2026-12-12T00:00:00Z')), []);
+});
+
+test('guest cancellation statuses', () => {
+  for (const s of ['PENDING', 'PENDING_PAYMENT', 'CONFIRMED']) assert.equal(canGuestCancel(s), true);
+  for (const s of ['CHECKED_IN', 'CHECKED_OUT', 'CANCELLED', 'NO_SHOW']) assert.equal(canGuestCancel(s), false);
+});
+
+test('error messages', () => {
+  assert.equal(cancelErrorMessage({ status: 409, message: 'x' }), CANCEL_PAST_DEADLINE_MESSAGE);
+  assert.equal(cancelErrorMessage({ status: 403, message: 'Không có quyền' }), 'Không có quyền');
+  assert.match(statusChangeErrorMessage({ code: 'BEFORE_ARRIVAL', message: 'x' }, 'f'), /Chưa đến ngày nhận phòng/);
+  assert.match(statusChangeErrorMessage({ code: 'AFTER_DEPARTURE' }, 'f'), /quá ngày trả phòng/);
+  assert.equal(statusChangeErrorMessage({}, 'f'), 'f');
+});
+
+test('free cancellation label', () => {
+  assert.equal(freeCancellationLabel(undefined), null);
+  assert.equal(freeCancellationLabel('nope'), null);
+  assert.match(freeCancellationLabel('2026-12-12T05:00:00Z'), /^Hủy miễn phí trước .*12\/12\/2026/);
+});

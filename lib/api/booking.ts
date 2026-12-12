@@ -194,6 +194,14 @@ export const bookingApi = {
     return handleJsonResponse<PaymentResponse>(res);
   },
 
+  async cancelBooking(bookingId: string): Promise<void> {
+    const res = await bookingFetch(`${BOOKING_API_BASE}/api/bookings/${encodeURIComponent(bookingId)}`, {
+      method: 'DELETE',
+      headers: { ...authHeaders() },
+    });
+    if (!res.ok) throw await responseError(res);
+  },
+
   async updateBookingStatus(bookingId: string, status: string): Promise<BookingResponse> {
     const res = await bookingFetch(`${BOOKING_API_BASE}/api/bookings/${encodeURIComponent(bookingId)}/status?status=${encodeURIComponent(status)}`, {
       method: 'PUT',

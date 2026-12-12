@@ -8,6 +8,7 @@ import Footer from "@/components/Footer";
 import UserSidebar from "@/components/UserSidebar";
 import { loginHref } from "@/lib/community/login";
 import { bookingApi, type BookingResponse } from "@/lib/api/booking";
+import CancelBookingControl from "@/components/booking/CancelBookingControl";
 import { canStartPayment, REFUND_PENDING_MESSAGE } from "@/lib/booking/payment-state";
 import { type AuthResponse } from "@/lib/api/auth";
 import { reviewApi } from "@/lib/api/reviews";
@@ -75,6 +76,7 @@ export default function BookingHistoryPage() {
   const [error, setError] = useState<string | null>(null);
   const [reviewStateKnown, setReviewStateKnown] = useState(false);
   const [reviewRetry, setReviewRetry] = useState(0);
+  const [reloadKey, setReloadKey] = useState(0);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [reviewedBookings, setReviewedBookings] = useState<Set<string>>(new Set());
   const [selectedReview, setSelectedReview] = useState<import('@/lib/api/reviews').Review | null>(null);
@@ -153,7 +155,7 @@ export default function BookingHistoryPage() {
     
     void loadBookings();
     return () => { cancelled = true; };
-  }, [user?.userId, reviewRetry]);
+  }, [user?.userId, reviewRetry, reloadKey]);
 
   useEffect(() => {
     const token = user?.token;
@@ -364,6 +366,7 @@ export default function BookingHistoryPage() {
                                 Xem đánh giá
                               </button>
                             ) : null}
+                            <CancelBookingControl booking={booking} onCancelled={() => setReloadKey(value => value + 1)} />
                             <button
                               onClick={() => router.push(`/booking/${booking.id}`)}
                               className="rounded-lg border border-[#2563EB] px-3 py-2 text-sm font-semibold text-[#1D4ED8] bg-[#EEF2FF] hover:bg-[#E0E7FF] flex-1 lg:flex-none whitespace-nowrap"
