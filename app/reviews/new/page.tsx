@@ -25,6 +25,7 @@ function NewReviewContent() {
   const searchParams = useSearchParams();
   const [bookingInfo, setBookingInfo] = useState<BookingInfo | null>(null);
   const [loading, setLoading] = useState(true);
+  const [accessError, setAccessError] = useState<string | null>(null);
   const [userToken, setUserToken] = useState<string | null>(null);
 
   const bookingId = searchParams.get('bookingId');
@@ -69,8 +70,12 @@ function NewReviewContent() {
         });
       } catch (error) {
         console.error('Error fetching booking info:', error);
-        if (error instanceof ApiRequestError && (error.status === 401 || error.status === 403)) {
-          router.replace(loginHref(`/reviews/new?bookingId=${bookingId}&hotelId=${hotelId}`));
+        if (error instanceof ApiRequestError && error.status === 401) {
+          router.replace(loginHref(reviewNext(bookingId, hotelId)));
+          return;
+        }
+        if (error instanceof ApiRequestError && error.status === 403) {
+          setAccessError(error.message);
           return;
         }
         router.push('/booking/history');
@@ -101,13 +106,29 @@ function NewReviewContent() {
     );
   }
 
+  if (accessError) {
+    return (
+      <div className="min-h-screen bg-gradient-to-b from-gray-50 to-white flex items-center justify-center">
+        <div className="text-center">
+          <p role="alert" className="text-gray-600 mb-4">{accessError}</p>
+          <button
+            onClick={() => router.push('/booking/history')}
+            className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+          >
+            Quay lại lịch sử đặt phòng
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (!bookingInfo || !userToken) {
     return (
       <div className="min-h-screen bg-gradient-to-b from-gray-50 to-white flex items-center justify-center">
         <div className="text-center">
           <p className="text-gray-600 mb-4">Vui lòng đăng nhập để đánh giá</p>
           <button
-            onClick={() => router.push(loginHref(`/reviews/new?bookingId=${bookingId ?? ''}&hotelId=${hotelId ?? ''}`))}
+            onClick={() => router.push(loginHref(reviewNext(bookingId, hotelId)))}
             className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
           >
             Đăng nhập
@@ -236,6 +257,9 @@ function NewReviewContent() {
     </div>
   );
 }
+
+const reviewNext = (bookingId: string | null, hotelId: string | null) =>
+  `/reviews/new?bookingId=${encodeURIComponent(bookingId ?? '')}&hotelId=${encodeURIComponent(hotelId ?? '')}`;
 
 export default function NewReviewPage() {
   return (

@@ -4,7 +4,10 @@ export interface PriceSummary {
   unitPrice: number;
   nights: number;
   rooms: number;
+  itemCount: number;
   roomSubtotal: number;
+  voucherDiscount: number;
+  reconciled: boolean;
   usedPoints: number;
   pointsDiscount: number;
   total: number;
@@ -19,18 +22,29 @@ export function stayNights(checkIn?: string | null, checkOut?: string | null): n
   return Number.isFinite(diff) && diff > 0 ? diff : 1;
 }
 
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : 0);
+
 export function priceSummary(booking: BookingResponse): PriceSummary {
-  const item = booking.items?.[0];
-  const unitPrice = Number(item?.unitPrice ?? 0);
-  const rooms = Number(item?.quantity ?? 1);
-  const nights = stayNights(booking.checkInDate, booking.checkOutDate);
-  const total = Number(booking.totalAmount);
-  const pointsDiscount = Number(booking.pointsDiscountAmount ?? 0);
+  const items = booking.items ?? [];
+  const stay = stayNights(booking.checkInDate, booking.checkOutDate);
+  const itemSubtotal = (item: BookingResponse['items'][number]) =>
+    num(item.subtotal) > 0 ? num(item.subtotal) : num(item.unitPrice) * num(item.quantity) * (num(item.nights) > 0 ? num(item.nights) : stay);
+  const roomSubtotal = items.reduce((sum, item) => sum + itemSubtotal(item), 0);
+  const first = items[0];
+  const single = items.length === 1 ? first : undefined;
+  const voucherDiscount = Math.max(0, num(booking.voucherDiscount));
+  const pointsDiscount = Math.max(0, num(booking.pointsDiscountAmount));
+  const total = num(booking.totalAmount);
   return {
-    unitPrice, nights, rooms,
-    roomSubtotal: unitPrice * nights * rooms,
-    usedPoints: Number(booking.usedPoints ?? 0),
+    unitPrice: num(single?.unitPrice),
+    nights: single && num(single.nights) > 0 ? num(single.nights) : stay,
+    rooms: single ? num(single.quantity) || 1 : 0,
+    itemCount: items.length,
+    roomSubtotal,
+    voucherDiscount,
+    usedPoints: num(booking.usedPoints),
     pointsDiscount,
     total,
+    reconciled: items.length > 0 && roomSubtotal - voucherDiscount - pointsDiscount === total,
   };
 }

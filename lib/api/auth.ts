@@ -1,4 +1,4 @@
-import { bookingFetch, transportError } from './request-error.ts';
+import { ApiRequestError, bookingFetch, responseError, transportError } from './request-error.ts';
 const API_ROOT = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080';
 const API_BASE_URL = `${API_ROOT}/api/auth`;
 
@@ -24,18 +24,23 @@ export interface LoginData {
   password: string;
 }
 
-async function authError(response: Response, fallback: string): Promise<Error> {
-  let text = '';
-  try { text = await response.text(); } catch { return new Error(fallback); }
+export async function authError(response: Response, fallback: string): Promise<ApiRequestError> {
+  const base = await responseError(response.clone());
+  if (response.status >= 500) return new ApiRequestError(response.status, base.code, fallback, base.requestId);
+  let message = '';
   try {
-    const json: unknown = JSON.parse(text);
-    if (json && typeof json === 'object') {
-      const body = json as { message?: unknown; error?: unknown };
-      const message = [body.message, body.error].find((v): v is string => typeof v === 'string' && v.trim() !== '');
-      return new Error(message || fallback);
+    const text = await response.text();
+    try {
+      const json: unknown = JSON.parse(text);
+      if (json && typeof json === 'object' && !Array.isArray(json)) {
+        const body = json as { message?: unknown; error?: unknown };
+        message = [body.message, body.error].find((v): v is string => typeof v === 'string' && v.trim() !== '') ?? '';
+      }
+    } catch {
+      if (text.trim() && !/^\s*[<{\[]/.test(text) && text.length <= 1000) message = text.trim();
     }
-  } catch { /* Gateway and rate-limit errors can be plain text. */ }
-  return new Error(text.trim() && !/^\s*[<{\[]/.test(text) && text.length <= 1000 ? text : fallback);
+  } catch { /* an unreadable body keeps the fallback */ }
+  return new ApiRequestError(response.status, base.code, message || fallback, base.requestId, base.fieldErrors, base.retryAfterSeconds);
 }
 
 export const authApi = {

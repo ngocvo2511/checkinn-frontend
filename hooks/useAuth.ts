@@ -5,7 +5,7 @@ import { clearLegacyKeys, clearSession, readToken, writeSession, AUTH_CHANGED } 
 import { rescheduleSessionRefresh, startSessionRefresh, stopSessionRefresh } from '@/lib/api/authed-fetch';
 
 // A token refresh re-announces the same identity; keeping the old object stops effects keyed on `user` from refetching.
-const sameIdentity=(a: AuthUser | null,b: AuthUser | null) => a===b || (!!a && !!b && a.userId===b.userId && a.role===b.role && a.email===b.email);
+const sameIdentity=(a: AuthUser | null,b: AuthUser | null) => a===b || (!!a && !!b && a.userId===b.userId && a.role===b.role && a.email===b.email && a.fullName===b.fullName && a.avatar===b.avatar && a.emailVerified===b.emailVerified);
 const announce=() => window.dispatchEvent(new Event(AUTH_CHANGED));
 export function useAuth() {
   const [user,setUser]=useState<AuthUser | null>(null);

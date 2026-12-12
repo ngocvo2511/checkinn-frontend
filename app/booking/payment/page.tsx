@@ -110,7 +110,7 @@ export default function PaymentPage() {
 
     // Check if user is authenticated
     if (!userId) {
-      router.replace(bookingId ? loginHref(`/booking/payment?bookingId=${bookingId}`) : "/");
+      router.replace(bookingId ? loginHref(`/booking/payment?bookingId=${encodeURIComponent(bookingId)}`) : "/");
       return;
     }
 
@@ -119,7 +119,7 @@ export default function PaymentPage() {
     // Client-side auth check: if no token, force login before fetching booking details
     const token = typeof window !== "undefined" ? getAccessToken() : null;
     if (!token) {
-      router.replace(loginHref(`/booking/payment?bookingId=${bookingId}`));
+      router.replace(loginHref(`/booking/payment?bookingId=${encodeURIComponent(bookingId)}`));
       return;
     }
 
@@ -133,8 +133,8 @@ export default function PaymentPage() {
         if (!active) return;
         const msg = errorMessage(err) || "Không lấy được thông tin đặt phòng";
         setError(msg);
-        if (err instanceof ApiRequestError && (err.status === 401 || err.status === 403)) {
-          router.replace(loginHref(`/booking/payment?bookingId=${bookingId}`));
+        if (err instanceof ApiRequestError && (err.status === 401)) {
+          router.replace(loginHref(`/booking/payment?bookingId=${encodeURIComponent(bookingId)}`));
         }
       })
       .finally(() => { if (active) setFetchingBooking(false); });

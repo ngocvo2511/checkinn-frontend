@@ -72,6 +72,22 @@ test('a 401 on the payment page lands on the login entry with a return path', as
     : path === '/api/auth/refresh' ? { status: 401, json: {} } : undefined);
   await page.goto(`/booking/payment?bookingId=${bookingId}`);
   await expect(page).toHaveURL(new RegExp('/\\?login=1&next=' + encodeURIComponent(`/booking/payment?bookingId=${bookingId}`).replace(/[?.]/g, '\\$&')));
+  await expect(page.getByPlaceholder('Enter your email address')).toBeVisible();
+});
+
+test('a 403 on the payment page stays put and shows the message', async ({ page }) => {
+  await signIn(page, path => path === `/api/bookings/${bookingId}` ? { status: 403, json: { message: 'Bạn không có quyền xem đơn này' } } : undefined);
+  await page.goto(`/booking/payment?bookingId=${bookingId}`);
+  await expect(page.getByText('Bạn không có quyền xem đơn này').first()).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/booking/payment\\?bookingId=${bookingId}`));
+});
+
+test('a 403 on the review page shows an error with a link back to history', async ({ page }) => {
+  await signIn(page, path => path === `/api/bookings/${bookingId}` ? { status: 403, json: { message: 'Bạn không có quyền đánh giá đơn này' } } : undefined);
+  await page.goto(`/reviews/new?bookingId=${bookingId}&hotelId=h1`);
+  await expect(page.locator('p[role=alert]')).toContainText('Bạn không có quyền đánh giá đơn này');
+  await expect(page).toHaveURL(/\/reviews\/new/);
+  await expect(page.getByRole('button', { name: 'Quay lại lịch sử đặt phòng' })).toBeVisible();
 });
 
 test('a plain-text 429 on login is shown as a readable message', async ({ page }) => {

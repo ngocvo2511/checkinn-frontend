@@ -199,11 +199,19 @@ export default function Home() {
   const [signupVariant, setSignupVariant] = useState<'user' | 'host'>('user');
   // Pages that send signed-out visitors here to log in use `/?login=1&next=/community/...`. Read once;
   // nothing renders until auth has loaded, so reading the URL here cannot cause a hydration mismatch.
-  const [loginRequest] = useState(() => {
+  const readLoginRequest = () => {
     if (typeof window === 'undefined') return null;
     const params = new URLSearchParams(window.location.search);
     return params.get('login') === '1' ? { next: safeNext(params.get('next')) } : null;
-  });
+  };
+  const [loginRequest, setLoginRequest] = useState(readLoginRequest);
+  // After a client-side navigation the URL can still be the previous one while this initializer runs.
+  useEffect(() => {
+    if (loginRequest) return;
+    const late = readLoginRequest();
+    if (late) setLoginRequest(late);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [loginRequestDismissed, setLoginRequestDismissed] = useState(false);
   const loginRequestHandled = useRef(false);
   const loginOpen = showLogin || (loginRequest !== null && !loginRequestDismissed && !user);

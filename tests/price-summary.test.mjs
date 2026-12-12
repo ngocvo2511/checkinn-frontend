@@ -24,3 +24,30 @@ test('nights are taken from stored dates even when in the past', () => {
   assert.equal(stayNights('2020-02-01', '2020-02-03'), 2);
   assert.equal(stayNights(undefined, undefined), 1);
 });
+
+test('multi-item bookings sum item subtotals and add a voucher line', () => {
+  const s = priceSummary({
+    checkInDate: '2027-01-01', checkOutDate: '2027-01-03', totalAmount: 4_400_000, voucherDiscount: 100_000, pointsDiscountAmount: 0,
+    items: [{ subtotal: 2_000_000, nights: 2, quantity: 1, unitPrice: 1_000_000 }, { unitPrice: 1_250_000, quantity: 1, nights: 2 }],
+  });
+  assert.equal(s.roomSubtotal, 2_000_000 + 2_500_000);
+  assert.equal(s.itemCount, 2);
+  assert.equal(s.voucherDiscount, 100_000);
+  assert.equal(s.reconciled, true);
+});
+
+test('voucher and points together reconcile with the total', () => {
+  const s = priceSummary(booking({ totalAmount: 5_600_000, voucherDiscount: 100_000, pointsDiscountAmount: 300_000 }));
+  assert.equal(s.reconciled, true);
+});
+
+test('a total that does not reconcile is flagged so only the total is shown', () => {
+  assert.equal(priceSummary(booking({ totalAmount: 5_000_000 })).reconciled, false);
+  assert.equal(priceSummary(booking({ items: [] })).reconciled, false);
+});
+
+test('an item nights value wins over the stay dates', () => {
+  const s = priceSummary(booking({ items: [{ unitPrice: 1_000_000, quantity: 1, nights: 2 }], totalAmount: 2_000_000 }));
+  assert.equal(s.nights, 2);
+  assert.equal(s.reconciled, true);
+});
