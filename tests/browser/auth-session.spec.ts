@@ -223,6 +223,7 @@ test('a rate-limited resend shows a Vietnamese wait message and disables resend'
   await expect(page.getByText('Bạn thao tác quá nhanh. Vui lòng thử lại sau 30 giây.')).toBeVisible();
   await expect(page.getByRole('button',{name:'Gửi lại',exact:true})).toBeDisabled();
   await expect(page.getByText('Too many OTP requests')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:/Xác thực/})).toBeEnabled();
 });
 test('a rate-limited verify disables verify and resend',async ({page}) => {
   const calls:{path:string,auth?:string}[]=[];
@@ -256,4 +257,12 @@ test('a failed logout keeps refreshing the session and the banner goes away once
   await expect.poll(refreshes,{timeout:20000}).toBeGreaterThan(before);
   await page.evaluate(()=>{localStorage.removeItem('token');localStorage.removeItem('user');localStorage.removeItem('token-expires-at');window.dispatchEvent(new Event('checkinn:auth-changed'));});
   await expect(page.getByText('Không thể đăng xuất, thử lại')).toHaveCount(0);
+});
+test('the gateway limiter 429 on verify is shown like an OTP rate limit',async ({page}) => {
+  const calls:{path:string,auth?:string}[]=[];
+  await mockGateway(page,calls,{'/api/auth/register':()=>({json:{email:'guest@example.invalid',verificationRequired:true}}),'/api/auth/otp/verify':()=>({status:429,headers:{'Retry-After':'20','access-control-expose-headers':'Retry-After'},json:{code:'RATE_LIMITED',message:'Too Many Requests'}}),'/api/auth/refresh':()=>({status:401,json:{}})});
+  await fillSignup(page);
+  await page.getByRole('button',{name:/Xác thực/}).click();
+  await expect(page.getByText('Bạn thao tác quá nhanh. Vui lòng thử lại sau 20 giây.')).toBeVisible();
+  await expect(page.getByRole('button',{name:/Xác thực/})).toBeDisabled();
 });

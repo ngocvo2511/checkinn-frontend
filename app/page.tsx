@@ -900,7 +900,8 @@ function SignupModal({ onClose, variant = 'user' }: { onClose: () => void; varia
   const [otpLoading, setOtpLoading] = useState(false);
   const [otpError, setOtpError] = useState("");
   const [verifiedWithoutSession, setVerifiedWithoutSession] = useState(false);
-  const otpCooldown = useOtpCooldown();
+  const verifyCooldown = useOtpCooldown();
+  const resendCooldown = useOtpCooldown();
   const [otpExpiryTime, setOtpExpiryTime] = useState<number>(0);
   const [otpTimeRemaining, setOtpTimeRemaining] = useState<number>(0);
 
@@ -1003,7 +1004,7 @@ function SignupModal({ onClose, variant = 'user' }: { onClose: () => void; varia
       }
     } catch (err: unknown) {
       const limited = otpRateLimit(err);
-      if (limited) otpCooldown.block(limited.seconds);
+      if (limited) verifyCooldown.block(limited.seconds);
       setOtpError(limited?.message || errorMessage(err) || "Xác thực OTP thất bại");
     } finally {
       setOtpLoading(false);
@@ -1025,7 +1026,7 @@ function SignupModal({ onClose, variant = 'user' }: { onClose: () => void; varia
       }
     } catch (err: unknown) {
       const limited = otpRateLimit(err);
-      if (limited) otpCooldown.block(limited.seconds);
+      if (limited) resendCooldown.block(limited.seconds);
       setOtpError(limited?.message || errorMessage(err) || "Không thể gửi lại OTP");
     } finally {
       setOtpLoading(false);
@@ -1146,7 +1147,7 @@ function SignupModal({ onClose, variant = 'user' }: { onClose: () => void; varia
           <button
             type="button"
             onClick={handleVerifyOtp}
-            disabled={otpLoading || otpCooldown.blocked || otpDigits.some(d => !d)}
+            disabled={otpLoading || verifyCooldown.blocked || otpDigits.some(d => !d)}
             className="w-full rounded-xl bg-[#0057FF] py-3.5 text-sm font-semibold text-white shadow-sm hover:bg-[#0046CC] disabled:opacity-50 disabled:cursor-not-allowed transition"
           >
             {otpLoading ? (
@@ -1167,7 +1168,7 @@ function SignupModal({ onClose, variant = 'user' }: { onClose: () => void; varia
             <button
               type="button"
               onClick={handleResendOtp}
-              disabled={otpLoading || otpCooldown.blocked}
+              disabled={otpLoading || resendCooldown.blocked || verifyCooldown.blocked}
               className="text-sm font-semibold text-[#0057FF] hover:underline disabled:opacity-50 transition"
             >
               Gửi lại

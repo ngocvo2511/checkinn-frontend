@@ -4,7 +4,7 @@ import { ApiRequestError } from '@/lib/api/request-error';
 const FALLBACK_SECONDS = 60;
 
 export function otpRateLimit(error: unknown): { seconds: number; message: string } | null {
-  if (!(error instanceof ApiRequestError) || error.code !== 'OTP_RATE_LIMITED') return null;
+  if (!(error instanceof ApiRequestError) || !['OTP_RATE_LIMITED', 'RATE_LIMITED'].includes(error.code)) return null;
   const seconds = error.retryAfterSeconds && error.retryAfterSeconds > 0 ? error.retryAfterSeconds : FALLBACK_SECONDS;
   return { seconds, message: `Bạn thao tác quá nhanh. Vui lòng thử lại sau ${seconds} giây.` };
 }
