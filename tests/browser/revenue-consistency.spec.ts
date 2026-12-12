@@ -131,6 +131,9 @@ test('owner ignores a delayed response for a superseded range',async({page})=>{
  await inputs.first().fill('2026-11-08');await inputs.last().fill('2026-11-08');
  await page.getByRole('button',{name:'Áp dụng',exact:true}).click();
  await expect.poll(()=>staleRequested).toBe(true);
+ await expect(page.getByText('Đang tải...',{exact:true})).toBeVisible();
+ await expect(page.getByText('Từ 2026-11-08 đến 2026-11-08',{exact:true})).toHaveCount(0);
+ await expect(page.getByText('Từ 2026-11-01 đến 2026-11-30',{exact:true})).toBeVisible();
  await inputs.first().fill('2026-11-09');await inputs.last().fill('2026-11-09');
  await page.getByRole('button',{name:'Áp dụng',exact:true}).click();
  await expect(page.getByText('Current range hotel').first()).toBeVisible();

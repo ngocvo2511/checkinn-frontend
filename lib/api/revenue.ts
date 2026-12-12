@@ -85,7 +85,7 @@ export interface TopHotelItem {
   city?: string;
   totalRevenue: number;
   bookingCount: number;
-  occupancyRate: number | null;
+  occupancyRate: number;
 }
 
 export interface RegionalRevenue {
