@@ -22,6 +22,8 @@ export default function HostRevenuePage() {
 
   // Fetch owner summary and revenue data
   useEffect(() => {
+    let cancelled = false;
+    const requestedRange = appliedDateRange;
     const storedUser = localStorage.getItem('user');
     if (!storedUser) {
       setLoading(false);
@@ -45,21 +47,22 @@ export default function HostRevenuePage() {
       try {
         setLoading(true);
         setError(null);
-        
+
         // Use userId as ownerId
         const ownerId = String(user.userId);
-        
+
         // Tính toán 6 tháng gần nhất cho biểu đồ
         const {from:chartFrom,to:chartTo} = reportChartRange();
-        
+
         const [summaryData, revenueData] = await Promise.all([
-          revenueApi.getOwnerSummary(ownerId, appliedDateRange.from, appliedDateRange.to),
+          revenueApi.getOwnerSummary(ownerId, requestedRange.from, requestedRange.to),
           revenueApi.getOwnerRevenue(ownerId, chartFrom, chartTo, 'month' as GroupBy),
         ]);
-        
+
+        if (cancelled) return;
         setOwnerSummary(summaryData);
         setOwnerRevenue(revenueData);
-        
+
         // Auto-select first hotel or reset if current selection doesn't exist
         if (summaryData.hotels.length > 0) {
           const hotelExists = summaryData.hotels.some(h => h.hotelId === selectedHotelId);
@@ -70,13 +73,14 @@ export default function HostRevenuePage() {
           setSelectedHotelId(null);
         }
       } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : 'Không thể tải dữ liệu doanh thu');
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Không thể tải dữ liệu doanh thu');
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
-    
-    fetchData();
+
+    void fetchData();
+    return () => { cancelled = true; };
   }, [appliedDateRange.from, appliedDateRange.to]);
 
   const selectedHotel = useMemo(() => {
@@ -110,7 +114,7 @@ export default function HostRevenuePage() {
     }));
   }, [selectedHotelRevenue]);
 
-  if (loading) {
+  if (loading && !ownerSummary) {
     return (
       <div className="min-h-screen bg-[#F9F9F9]">
         <HostMenu />
