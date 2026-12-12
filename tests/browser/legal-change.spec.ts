@@ -82,6 +82,7 @@ test('host edit on an approved hotel proposes a legal change instead of updating
  await page.goto('/host/hotels/'+hotelId);
  const section=page.locator('#documents');
  await section.getByRole('button',{name:'Chỉnh sửa'}).click();
+ await page.locator('form input[type="text"]').first().fill('BL-NEW');
  await page.getByRole('button',{name:'Lưu giấy tờ',exact:true}).click();
  await expect.poll(()=>proposals).toBe(1);
  expect(directWrites).toBe(0);expect(fields).toContain('businessLicenseNumber');
@@ -98,4 +99,64 @@ test('host sees the last rejection reason',async({page})=>{
  });
  await page.goto('/host/hotels/'+hotelId);
  await expect(page.locator('#documents').getByRole('alert')).toContainText('Ảnh mờ');
+});
+
+test('hotel reject 409 shows the reload message',async({page})=>{
+ await login(page,'ADMIN');
+ await mock(page,(u,m,route)=>{
+  if(u.pathname.endsWith(`/hotels/pending/${hotelId}`)){route.fulfill({headers:cors,json:{...hotel,revision:7,approvedStatus:'PENDING',contactEmail:'a@example.invalid',contactPhone:'0900000000',createdAt:'2026-12-01T00:00:00Z',owner:{id:owner,fullName:'Owner',email:'o@example.invalid'}}});return true;}
+  if(u.pathname.endsWith(`/hotels/${hotelId}/reject`)&&m==='POST'){route.fulfill({status:409,headers:cors,json:{code:'CONFLICT'}});return true;}
+  return false;
+ });
+ await page.goto('/admin/pending/'+hotelId);
+ await page.getByPlaceholder('Mô tả ngắn gọn lý do không duyệt').fill('Thiếu hồ sơ');
+ await page.getByRole('button',{name:'Từ chối',exact:true}).click();
+ await expect(page.getByRole('alert').filter({hasText:'Thông tin đã thay đổi, tải lại'})).toBeVisible();
+});
+test('unchanged submit on an approved hotel sends no request',async({page})=>{
+ await login(page,'OWNER');let proposals=0;
+ await mock(page,(u,m,route)=>{
+  if(u.pathname.endsWith('/preview')){route.fulfill({headers:cors,json:hotel});return true;}
+  if(u.pathname.endsWith('/documents')){route.fulfill({headers:cors,json:docs});return true;}
+  if(u.pathname.endsWith(`/hotels/${hotelId}/legal-changes`)){if(m==='POST')proposals++;route.fulfill({headers:cors,json:[]});return true;}
+  return false;
+ });
+ await page.goto('/host/hotels/'+hotelId);
+ await page.locator('#documents').getByRole('button',{name:'Chỉnh sửa'}).click();
+ await page.getByRole('button',{name:'Lưu giấy tờ',exact:true}).click();
+ await expect(page.getByText('Bạn chưa thay đổi thông tin hoặc giấy tờ nào')).toBeVisible();
+ expect(proposals).toBe(0);
+});
+test('failed proposal keeps the documents and reloads the hotel on LEGAL_CHANGE_REVIEW_REQUIRED',async({page})=>{
+ await login(page,'OWNER');let previews=0;
+ await mock(page,(u,m,route)=>{
+  if(u.pathname.endsWith('/preview')){previews++;route.fulfill({headers:cors,json:hotel});return true;}
+  if(u.pathname.endsWith('/documents')){route.fulfill({headers:cors,json:docs});return true;}
+  if(u.pathname.endsWith(`/hotels/${hotelId}/legal-changes`)){if(m==='POST'){route.fulfill({status:409,headers:cors,json:{code:'LEGAL_CHANGE_REVIEW_REQUIRED',message:'review'}});return true;}route.fulfill({headers:cors,json:[]});return true;}
+  return false;
+ });
+ await page.goto('/host/hotels/'+hotelId);
+ const section=page.locator('#documents');
+ await section.getByRole('button',{name:'Chỉnh sửa'}).click();
+ await page.locator('form input[type="text"]').first().fill('BL-CHANGED');
+ await page.getByRole('button',{name:'Lưu giấy tờ',exact:true}).click();
+ await expect.poll(()=>previews).toBe(2);
+ await expect(page.getByText('Không thể xác nhận hồ sơ sau cập nhật')).toHaveCount(0);
+ await expect(section.getByText('BL-OLD')).toBeVisible();
+});
+test('a non-approved hotel still uses the direct update and documents path',async({page})=>{
+ await login(page,'OWNER');let puts=0,proposals=0;
+ const draft={...hotel,approvedStatus:'REJECTED'};
+ await mock(page,(u,m,route)=>{
+  if(u.pathname.endsWith('/preview')){route.fulfill({headers:cors,json:draft});return true;}
+  if(u.pathname.endsWith('/documents')){route.fulfill({headers:cors,json:{...docs,approvedStatus:'REJECTED'}});return true;}
+  if(u.pathname.endsWith(`/hotels/${hotelId}/legal-changes`)){if(m==='POST')proposals++;route.fulfill({headers:cors,json:[]});return true;}
+  if(u.pathname.endsWith('/'+hotelId)&&m==='PUT'){puts++;route.fulfill({headers:cors,json:{...draft,approvedStatus:'DRAFT'}});return true;}
+  return false;
+ });
+ await page.goto('/host/hotels/'+hotelId);
+ await page.locator('#documents').getByRole('button',{name:'Chỉnh sửa'}).click();
+ await page.getByRole('button',{name:'Lưu giấy tờ',exact:true}).click();
+ await expect.poll(()=>puts).toBe(1);
+ expect(proposals).toBe(0);
 });

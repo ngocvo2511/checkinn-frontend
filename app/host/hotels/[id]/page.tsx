@@ -14,6 +14,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {VerificationDocumentBoundary} from '@/components/VerificationDocumentBoundary';
 import HostMenu from "@/components/host/menu/HostMenu";
+import { ApiRequestError } from "@/lib/api/request-error";
 import { hotelApi, type City, Hotel as ApiHotel, RoomType, MediaAsset, HotelVerificationDocuments, LegalChange } from "@/lib/api/hotels";
 import NotificationModal, { useNotificationModal } from "@/components/NotificationModal";
 
@@ -296,8 +297,9 @@ export default function HostHotelDetailPage() {
       const docs=await hotelApi.getHotelDocuments(hotelId);
       if(generation!==documentGeneration.current)return;
       setVerificationDocs(docs);
-      setLegalChanges(await hotelApi.getLegalChanges(hotelId).catch(()=>[]));
+      const changes=await hotelApi.getLegalChanges(hotelId).catch(()=>[]);
       if(generation!==documentGeneration.current)return;
+      setLegalChanges(changes);
       setDocForm({businessLicenseNumber:docs.businessLicenseNumber||'',taxId:docs.taxId||'',
         operationLicenseNumber:docs.operationLicenseNumber||'',ownerIdentityNumber:docs.ownerIdentityNumber||''});
     }catch{
@@ -780,16 +782,32 @@ export default function HostHotelDetailPage() {
       if (!token) throw new Error('Vui lòng đăng nhập để xem khách sạn.');
       if (hotel.approvedStatus === 'APPROVED') {
         // An approved hotel stays public on its verified values until an admin reviews the request.
+        const form = {
+          businessLicenseNumber: docForm.businessLicenseNumber.trim(), taxId: docForm.taxId.trim(),
+          operationLicenseNumber: docForm.operationLicenseNumber.trim(), ownerIdentityNumber: docForm.ownerIdentityNumber.trim(),
+        };
+        const files = { businessLicense: newBusinessLicenseFile, operationLicense: newOperationLicenseFile,
+          ownerIdentityFront: newOwnerIdentityFrontFile, ownerIdentityBack: newOwnerIdentityBackFile };
+        const hasFile = Object.values(files).some(Boolean);
+        const unchanged = (Object.keys(form) as (keyof typeof form)[]).every(k => form[k] === (verificationDocs?.[k] || ''));
+        if (!hasFile && unchanged) {
+          setDocError('Bạn chưa thay đổi thông tin hoặc giấy tờ nào để gửi yêu cầu.');
+          return;
+        }
         const request = new FormData();
-        request.append('businessLicenseNumber', docForm.businessLicenseNumber.trim());
-        request.append('taxId', docForm.taxId.trim());
-        request.append('operationLicenseNumber', docForm.operationLicenseNumber.trim());
-        request.append('ownerIdentityNumber', docForm.ownerIdentityNumber.trim());
-        if (newBusinessLicenseFile) request.append('businessLicense', newBusinessLicenseFile);
-        if (newOperationLicenseFile) request.append('operationLicense', newOperationLicenseFile);
-        if (newOwnerIdentityFrontFile) request.append('ownerIdentityFront', newOwnerIdentityFrontFile);
-        if (newOwnerIdentityBackFile) request.append('ownerIdentityBack', newOwnerIdentityBackFile);
-        await hotelApi.proposeLegalChange(hotel.id, request);
+        Object.entries(form).forEach(([k, v]) => request.append(k, v));
+        Object.entries(files).forEach(([k, f]) => { if (f) request.append(k, f); });
+        try {
+          await hotelApi.proposeLegalChange(hotel.id, request);
+        } catch (err: unknown) {
+          if (err instanceof ApiRequestError && err.code === 'LEGAL_CHANGE_REVIEW_REQUIRED') {
+            await hotelApi.getHotelPreview(hotel.id, token).then(setHotel, () => undefined);
+            setDocError('Trạng thái khách sạn đã thay đổi. Vui lòng kiểm tra lại và gửi lại.');
+          } else {
+            setDocError(errorMessage(err) || 'Không thể gửi yêu cầu thay đổi giấy tờ.');
+          }
+          return;
+        }
         setNewBusinessLicenseFile(null);
         setNewOperationLicenseFile(null);
         setNewOwnerIdentityFrontFile(null);
