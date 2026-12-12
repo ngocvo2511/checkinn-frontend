@@ -1,4 +1,4 @@
-import { AgentRequestError, agentRequest, type AgentCommand, type AgentConversation } from './api/agent.ts';
+import { AgentRequestError, agentRequest, type AgentCommand, type AgentConversation, type ReadType } from './api/agent.ts';
 import { ApiRequestError } from './api/request-error.ts';
 
 export interface ChatEntry { role: 'user' | 'assistant'; text: string; view?: AgentConversation }
@@ -6,7 +6,9 @@ export interface ChatEntry { role: 'user' | 'assistant'; text: string; view?: Ag
 export interface ChatState { conversation: AgentConversation | null; history: ChatEntry[]; busy: boolean; error: string; needsReload: boolean; denied: boolean; expired: boolean; retry: string | null }
 type Transport = typeof agentRequest;
 /** User-visible history line for a confirmation action (Vietnamese UI copy). */
-const confirmationLabel = (type: string) => type==='STAY_DATES' ? 'Xác nhận ngày lưu trú' : type==='DESTINATION' ? 'Xác nhận điểm đến' : 'Xác nhận số khách và số phòng';
+const confirmationLabel = (type: string) => type==='STAY_DATES' ? 'Xác nhận ngày lưu trú' : type==='DESTINATION' ? 'Xác nhận điểm đến' : type==='FILTERS' ? 'Xác nhận bộ lọc' : 'Xác nhận số khách và số phòng';
+/** Button and history copy for a typed READ (Vietnamese UI copy). */
+export const READ_LABELS: Record<ReadType,string> = { CANCELLATION_POLICY:'Xem chính sách hủy chung', HOTEL_DETAIL:'Chi tiết', ROOMS:'Xem phòng', ROOM_DETAIL:'Chi tiết phòng', REVIEWS:'Xem đánh giá', AVAILABILITY:'Kiểm tra còn phòng' };
 /** (a) the assistant is busy or temporarily failing; the user may press "Thử lại". */
 export const AGENT_BUSY_MESSAGE = 'Trợ lý đang bận hoặc tạm thời gặp sự cố. Hãy đợi một chút rồi bấm "Thử lại"; tin nhắn chưa được gửi lại.';
 /** The assistant is switched off: not a transient fault, so no retry is offered. */
@@ -58,7 +60,7 @@ export class AgentSession {
     if (view.ingressGeneration !== null && view.ingressGeneration<this.generation) return false;
     this.generation=Math.max(this.generation,view.ingressGeneration ?? 0);
     this.set({conversation:view,needsReload:false,expired:false,
-      ...(history ? {history:[...this.state.history,{role:'assistant',text:view.message || (view.status==='OCCUPANCY_CONFIRMED' ? 'Đã xác nhận số khách và số phòng. Bạn có thể gửi tiếp yêu cầu tìm kiếm hoặc kiểm tra phòng trống.' : view.status==='SELECTED' ? 'Đã chọn. Bạn muốn xem phòng, đánh giá hay kiểm tra phòng trống?' : 'Hãy bổ sung yêu cầu để tiếp tục.'),view}]} : {})});
+      ...(history ? {history:[...this.state.history,{role:'assistant',text:view.message || (view.status==='OCCUPANCY_CONFIRMED' ? 'Đã xác nhận số khách và số phòng. Bạn có thể gửi tiếp yêu cầu tìm kiếm hoặc kiểm tra phòng trống.' : view.status==='FILTERS_CONFIRMED' ? 'Đã xác nhận bộ lọc. Bạn có thể gửi tiếp yêu cầu tìm kiếm.' : view.status==='SELECTED' ? 'Đã chọn. Bạn muốn xem phòng, đánh giá hay kiểm tra phòng trống?' : 'Hãy bổ sung yêu cầu để tiếp tục.'),view}]} : {})});
     return true;
   }
   async start() {
@@ -75,10 +77,13 @@ export class AgentSession {
     if (this.state.busy && command.kind!=='messages') return false;
     // Reference and confirmation must belong to the CURRENT backend projection.
     if (command.kind==='selections' && !view.results.some(c=>c.reference===command.reference)) return false;
+    // A READ names a current card, the current selection, or nothing (general cancellation policy only).
+    if (command.kind==='reads' && (command.reference ? command.readType==='CANCELLATION_POLICY' || !view.results.some(c=>c.reference===command.reference)
+      : command.readType!=='CANCELLATION_POLICY' && view.selection===null)) return false;
     if (command.kind==='confirmations' && ![view.pendingConfirmation,...(view.pendingProposals ?? [])].some(p=>p!==null && JSON.stringify(command.pending)===JSON.stringify(p))) return false;
     if (command.kind==='messages' && (!command.message.trim() || new TextEncoder().encode(command.message).length>4096)) return false;
     const n=++this.sequence;
-    this.set({busy:true,error:'',retry:null,history:[...this.state.history,{role:'user',text:command.kind==='messages' ? command.message : command.kind==='selections' ? 'Chọn kết quả này' : confirmationLabel(command.pending.confirmationType)}]});
+    this.set({busy:true,error:'',retry:null,history:[...this.state.history,{role:'user',text:command.kind==='messages' ? command.message : command.kind==='selections' ? 'Chọn kết quả này' : command.kind==='reads' ? READ_LABELS[command.readType] : confirmationLabel(command.pending.confirmationType)}]});
     try {
       const result=await this.transport(this.token,view.conversationId,view.revision,command);
       if(this.current(n)) {

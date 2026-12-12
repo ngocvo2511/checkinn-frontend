@@ -86,3 +86,47 @@ test('13 phase 6A: Thử lại only on click, exactly once, same message and cur
  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Trợ lý hiện đang tắt');
  await expect(page.getByRole('button',{name:'Thử lại',exact:true})).toHaveCount(0);
 });
+test('14 phase 7: card READ buttons, selection READs and general policy via /reads only',async({page})=>{
+ const reads:unknown[]=[];let revision=0;
+ const policy={type:'CANCELLATION_POLICY',source:'CANCELLATION_POLICY',freeCancellationHours:24,checkInTime:'14:00',timeZone:'Asia/Ho_Chi_Minh',policyScope:'GENERAL_ONLY'};
+ await setup(page,(path,body)=>{
+  if(path.endsWith('/reads')){reads.push(body);const b=body as {readType:string};
+   return {body:b.readType==='CANCELLATION_POLICY'?{...initial,revision:++revision,status:'GROUNDED',message:'Chính sách hủy chung',results:[policy],disclosures:['GENERAL_POLICY_ONLY']}
+    :{...initial,revision:++revision,status:'GROUNDED',message:'Danh sách phòng',selection:{type:'HOTEL',hotelId:'h',roomTypeId:null},results:[{...hotel,type:'ROOM',source:'ROOM_LIST',name:'Phòng kiểm thử'}]}};}
+  return {body:path.endsWith('/messages')?{...initial,revision:++revision,message:'Kết quả',results:[hotel]}:initial};
+ });
+ await open(page);await send(page);
+ await page.getByRole('button',{name:'Xem phòng',exact:true}).click();
+ await expect(page.getByText('Phòng kiểm thử',{exact:true})).toBeVisible();
+ expect(reads[0]).toEqual({expectedRevision:1,readType:'ROOMS',reference});
+ // Selected hotel offers its READs; room card offers detail; availability waits for confirmed dates/occupancy.
+ await expect(page.getByText('Với lựa chọn hiện tại:')).toBeVisible();
+ await expect(page.getByRole('button',{name:'Chi tiết phòng',exact:true})).toBeEnabled();
+ await expect(page.getByRole('button',{name:'Kiểm tra còn phòng',exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Xem đánh giá',exact:true}).last().click();
+ await expect.poll(()=>reads.length).toBe(2);expect(reads[1]).toEqual({expectedRevision:2,readType:'REVIEWS'});
+ await page.getByRole('button',{name:'Chính sách hủy',exact:true}).click();
+ await expect(page.getByText('Chính sách hủy chung, không phải điều kiện hoàn tiền của đơn cụ thể.')).toBeVisible();
+ expect(reads[2]).toEqual({expectedRevision:3,readType:'CANCELLATION_POLICY'});
+});
+test('15 phase 7: refused cancellation offers the general policy; FILTERS proposal is confirmed exactly',async({page})=>{
+ const bodies:{path:string;body:unknown}[]=[];let revision=0;
+ await setup(page,(path,body)=>{
+  if(body && path!=='/api/agent/conversations')bodies.push({path,body});
+  if(path.endsWith('/reads'))return {body:{...initial,revision:++revision,status:'GROUNDED',message:'Chính sách hủy chung',results:[{type:'CANCELLATION_POLICY',source:'CANCELLATION_POLICY',policyScope:'GENERAL_ONLY',freeCancellationHours:24}]}};
+  if(path.endsWith('/confirmations'))return {body:{...initial,revision:++revision,status:'FILTERS_CONFIRMED'}};
+  if(!path.endsWith('/messages'))return {body:initial};
+  return bodies.length===1
+   ? {body:{...initial,revision:++revision,status:'UNSUPPORTED',message:'Mình chỉ hỗ trợ tìm kiếm và xem thông tin khách sạn.',suggestedReads:['CANCELLATION_POLICY']}}
+   : {body:{...initial,revision:++revision,status:'NEED_CONFIRMATION',message:'Hãy xác nhận bộ lọc.',pendingProposals:[{confirmationType:'FILTERS',amenityCodes:['POOL']}]}};
+ });
+ await open(page);await send(page,'Hủy đặt phòng giúp tôi');
+ await page.getByRole('button',{name:'Xem chính sách hủy chung',exact:true}).click();
+ await expect(page.getByText('không phải điều kiện hoàn tiền',{exact:false})).toBeVisible();
+ expect(bodies[1]).toEqual({path:`/api/agent/conversations/${id}/reads`,body:{expectedRevision:1,readType:'CANCELLATION_POLICY'}});
+ await send(page,'Khách sạn có hồ bơi ở Đà Nẵng');
+ await expect(page.getByText('Tiện ích: POOL',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Xác nhận bộ lọc',exact:true}).click();
+ await expect(page.getByText('Đã xác nhận bộ lọc.',{exact:false})).toBeVisible();
+ expect(bodies[3].body).toEqual({expectedRevision:3,confirmationType:'FILTERS',filters:{accommodationTypes:[],amenityCodes:['POOL']}});
+});

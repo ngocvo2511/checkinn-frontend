@@ -13,7 +13,12 @@ export interface AgentCard {
 export interface PendingOccupancy { confirmationType: 'OCCUPANCY'; adults: number; children: number; rooms: number }
 /** Model-proposed value the backend holds unconfirmed; never used for a READ until repeated through /confirmations. */
 export type PendingProposal = { confirmationType: 'STAY_DATES'; checkIn: string; checkOut: string }
-  | { confirmationType: 'DESTINATION'; cityName: string };
+  | { confirmationType: 'DESTINATION'; cityName: string }
+  /** Phase 7: catalog codes the model picked for a type/amenity phrase; at least one list is present. */
+  | { confirmationType: 'FILTERS'; accommodationTypes?: string[]; amenityCodes?: string[] };
+/** Phase 7 typed READ (POST /reads). Only CANCELLATION_POLICY is read without a target. */
+export const READ_TYPES = ['CANCELLATION_POLICY','HOTEL_DETAIL','ROOMS','ROOM_DETAIL','REVIEWS','AVAILABILITY'] as const;
+export type ReadType = typeof READ_TYPES[number];
 export interface AgentConversation {
   conversationId: string; revision: number; status: string; outcome: string | null; message: string | null;
   criteria: Record<string, unknown> | null; missingCriteria: string[]; pendingClarification: string | null;
@@ -26,6 +31,8 @@ export interface AgentConversation {
    * normalized to false then.
    */
   retryable: boolean;
+  /** Phase 7: READs the UI may offer as buttons (e.g. general cancellation policy after a refusal); [] when absent. */
+  suggestedReads: ReadType[];
 }
 /** Agent error with the envelope's retryable advice (false when absent or not a boolean: older backends, Gateway errors). */
 export class AgentRequestError extends ApiRequestError {
@@ -41,11 +48,18 @@ const integer = (v: unknown): v is number => Number.isSafeInteger(v) && (v as nu
 export const validReference = (v: unknown): v is string => typeof v === 'string' && /^ref_[A-Za-z0-9_-]{32}$/.test(v);
 const civilDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
 const exactKeys = (v: Record<string, unknown>, keys: string[]) => Object.keys(v).length === keys.length && keys.every(k => k in v);
+const codes = (v: unknown, max: number): v is string[] => Array.isArray(v) && v.length > 0 && v.length <= max
+  && v.every(x => typeof x === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(x)) && new Set(v).size === v.length;
 export function validProposal(v: unknown): v is PendingProposal {
   if (!object(v)) return false;
   if (v.confirmationType === 'STAY_DATES') return exactKeys(v, ['confirmationType','checkIn','checkOut']) && civilDate(v.checkIn) && civilDate(v.checkOut) && v.checkIn < v.checkOut;
   if (v.confirmationType === 'DESTINATION') return exactKeys(v, ['confirmationType','cityName']) && typeof v.cityName === 'string'
     && v.cityName.trim().length > 0 && v.cityName.length <= 120;
+  if (v.confirmationType === 'FILTERS') {
+    const keys = Object.keys(v);
+    if (!keys.every(k => ['confirmationType','accommodationTypes','amenityCodes'].includes(k)) || keys.length < 2) return false;
+    return (v.accommodationTypes === undefined || codes(v.accommodationTypes, 20)) && (v.amenityCodes === undefined || codes(v.amenityCodes, 10));
+  }
   return false;
 }
 const textFields = ['hotelId','roomTypeId','name','cityName','priceScope','availabilityScope','checkIn','checkOut','checkedAt','checkInTime','timeZone','policyScope','retrievedAt'];
@@ -58,13 +72,14 @@ export function parseConversation(value: unknown): AgentConversation {
     || !(value.criteria === null || object(value.criteria)) || !(value.selection === null || object(value.selection))
     || !nullableText(value.pendingClarification) || ![value.missingCriteria,value.requiredActions,value.disclosures,value.errors].every(strings)
     || !(value.ingressGeneration === null || integer(value.ingressGeneration)) || !Array.isArray(value.results)
-    || !(value.retryable === undefined || typeof value.retryable === 'boolean')) return invalid();
+    || !(value.retryable === undefined || typeof value.retryable === 'boolean')
+    || !(value.suggestedReads === undefined || (strings(value.suggestedReads) && value.suggestedReads.length <= READ_TYPES.length))) return invalid();
   const pending = value.pendingConfirmation;
   if (pending !== null && (!object(pending) || pending.confirmationType !== 'OCCUPANCY'
     || !integer(pending.adults) || pending.adults < 1 || pending.adults > 40
     || !integer(pending.children) || pending.children > 40 || !integer(pending.rooms) || pending.rooms < 1 || pending.rooms > 20)) return invalid();
   const proposals = value.pendingProposals;
-  if (proposals !== undefined && (!Array.isArray(proposals) || proposals.length > 2 || !proposals.every(validProposal)
+  if (proposals !== undefined && (!Array.isArray(proposals) || proposals.length > 3 || !proposals.every(validProposal)
     || new Set(proposals.map(p => (p as PendingProposal).confirmationType)).size !== proposals.length)) return invalid();
   for (const card of value.results) {
     if (!object(card) || typeof card.type !== 'string' || typeof card.source !== 'string'
@@ -73,23 +88,33 @@ export function parseConversation(value: unknown): AgentConversation {
       || !numberFields.every(k => card[k] == null || (typeof card[k] === 'number' && Number.isFinite(card[k]) && card[k] >= 0))
       || !(card.available == null || typeof card.available === 'boolean')) return invalid();
   }
-  return { ...(value as unknown as AgentConversation), retryable: value.retryable === true };
+  // Unknown read types from a newer backend are not offered as buttons.
+  const suggestedReads = [...new Set(((value.suggestedReads ?? []) as string[]).filter((t): t is ReadType => (READ_TYPES as readonly string[]).includes(t)))];
+  return { ...(value as unknown as AgentConversation), retryable: value.retryable === true, suggestedReads };
 }
 export type AgentCommand = { kind: 'messages'; message: string } | { kind: 'selections'; reference: string }
-  | { kind: 'confirmations'; pending: PendingOccupancy | PendingProposal };
+  | { kind: 'confirmations'; pending: PendingOccupancy | PendingProposal }
+  /** reference: a result card; omitted for the current selection or the general cancellation policy. */
+  | { kind: 'reads'; readType: ReadType; reference?: string };
 const confirmationBody = (pending: PendingOccupancy | PendingProposal) => pending.confirmationType === 'OCCUPANCY'
   ? { confirmationType: 'OCCUPANCY', occupancy: { adults: pending.adults, children: pending.children, rooms: pending.rooms } }
   : pending.confirmationType === 'STAY_DATES'
     ? { confirmationType: 'STAY_DATES', stay: { checkIn: pending.checkIn, checkOut: pending.checkOut } }
-    : { confirmationType: 'DESTINATION', destination: { cityName: pending.cityName } };
+    : pending.confirmationType === 'FILTERS'
+      ? { confirmationType: 'FILTERS', filters: { accommodationTypes: pending.accommodationTypes ?? [], amenityCodes: pending.amenityCodes ?? [] } }
+      : { confirmationType: 'DESTINATION', destination: { cityName: pending.cityName } };
 const root = `${process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080'}/api/agent/conversations`;
 /** Same Bearer transport as existing APIs. Deadline includes body; no POST retry. */
 export async function agentRequest(token: string, id?: string, revision?: number, command?: AgentCommand): Promise<AgentConversation> {
   if (id && !/^[A-Za-z0-9_-]{22}$/.test(id)) throw new ApiRequestError(400,'INVALID_REQUEST','Phiên không hợp lệ.');
   if (command?.kind === 'selections' && !validReference(command.reference)) throw new ApiRequestError(400,'INVALID_REQUEST','Hãy chọn lại từ kết quả mới.');
+  if (command?.kind === 'reads' && (!(READ_TYPES as readonly string[]).includes(command.readType)
+    || (command.reference !== undefined && (!validReference(command.reference) || command.readType === 'CANCELLATION_POLICY'))))
+    throw new ApiRequestError(400,'INVALID_REQUEST','Hãy chọn lại từ kết quả mới.');
   const body = command ? { expectedRevision: revision, ...(command.kind === 'messages' ? { message: command.message }
     : command.kind === 'selections' ? { reference: command.reference }
-      : confirmationBody(command.pending)) } : {};
+      : command.kind === 'reads' ? { readType: command.readType, ...(command.reference ? { reference: command.reference } : {}) }
+        : confirmationBody(command.pending)) } : {};
   const response = await bookingFetch(`${root}${id ? `/${id}` : ''}${command ? `/${command.kind}` : ''}`, {
     method: id && !command ? 'GET' : 'POST', cache: 'no-store',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
