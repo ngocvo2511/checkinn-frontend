@@ -1,4 +1,5 @@
 'use client';
+import { getAccessToken } from '@/lib/auth/token-store';
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
@@ -84,7 +85,7 @@ export default function PersonalDataForm() {
   const fetchUserData = async () => {
     try {
       setLoading(true);
-      const token = localStorage.getItem('token');
+      const token = getAccessToken();
       if (!token) {
         setError('Không tìm thấy token xác thực');
         setLoading(false);
@@ -148,7 +149,7 @@ export default function PersonalDataForm() {
     try {
       setIsSaving(true);
       setSaveSuccess(false);
-      const token = localStorage.getItem('token');
+      const token = getAccessToken();
       
       if (!token) {
         setError('Không tìm thấy token xác thực');
@@ -206,7 +207,7 @@ export default function PersonalDataForm() {
     try {
       setIsChangingPassword(true);
       setPasswordSuccess(false);
-      const token = localStorage.getItem('token');
+      const token = getAccessToken();
       
       if (!token) {
         setError('Không tìm thấy token xác thực');

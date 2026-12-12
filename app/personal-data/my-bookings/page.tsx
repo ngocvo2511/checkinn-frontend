@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import ReviewForm from '@/components/ReviewForm';
 import ReviewSection from '@/components/ReviewSection';
 import { bookingFetch } from '@/lib/api/request-error';
+import { getAccessToken } from '@/lib/auth/token-store';
+import { readAuth } from '@/lib/auth/session';
 
 interface Booking {
   id: string;
@@ -27,8 +29,8 @@ export default function MyBookingsPage() {
   const [userId, setUserId] = useState<string>('');
 
   useEffect(() => {
-    const token = localStorage.getItem('authToken');
-    const storedUserId = localStorage.getItem('userId');
+    const token = getAccessToken();
+    const storedUserId = readAuth(localStorage)?.userId;
     
     if (!token) {
       router.push('/auth/login');

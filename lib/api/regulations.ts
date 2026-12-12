@@ -1,4 +1,5 @@
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080';
+import { fetchWithRefresh } from './authed-fetch.ts';
 const MIN_VALUE = 0;
 const MAX_VALUE = 999999.99;
 
@@ -126,7 +127,7 @@ export class RegulationApiError extends Error {
 }
 async function request(path:string,options:RequestInit):Promise<Response> {
   try {
-    const response=await fetch(API_BASE_URL+path,{...options,signal:AbortSignal.timeout(15000)});
+    const response=await fetchWithRefresh(API_BASE_URL+path,{...options,signal:AbortSignal.timeout(15000)});
     if(!response.ok)throw new RegulationApiError(response.status);
     return response;
   }catch(error){throw error instanceof RegulationApiError?error:new RegulationApiError(null);}

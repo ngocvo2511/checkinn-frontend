@@ -1,4 +1,5 @@
 import type {HotelVerificationDocuments} from './hotels.ts';
+import { fetchWithRefresh } from './authed-fetch.ts';
 const BASE=process.env.NEXT_PUBLIC_API_BASE_URL||'http://localhost:8080';
 
 export class DocumentApiError extends Error {
@@ -17,11 +18,11 @@ async function request(id:string,headers:Record<string,string>,body?:FormData):P
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
  const options:RequestInit={method:body?'POST':'GET',headers:{Accept:'application/json',...headers},body,signal:controller.signal};
  try {
-  let response=await fetch(`${BASE}/api/hotel/hotels/${encodeURIComponent(id)}/documents`,options);
+  let response=await fetchWithRefresh(`${BASE}/api/hotel/hotels/${encodeURIComponent(id)}/documents`,options);
   // Read-only legacy routing remains compatible. Uploads are never automatically replayed.
   if(!body && response.status===404) {
    await response.body?.cancel().catch(()=>undefined);
-   response=await fetch(`${BASE}/hotels/${encodeURIComponent(id)}/documents`,options);
+   response=await fetchWithRefresh(`${BASE}/hotels/${encodeURIComponent(id)}/documents`,options);
   }
   if(!response.ok) {await response.body?.cancel().catch(()=>undefined);throw new DocumentApiError(response.status);}
   return await response.json();

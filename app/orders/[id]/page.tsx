@@ -11,6 +11,8 @@ import { isPaymentUnderReview, PAYMENT_REVIEW_NOTICE, pollFailure } from '@/lib/
 import { canOfferLegCancel, canOfferOrderCancel, nextDetailPollDelay } from '@/lib/orders/detail';
 import { loginHref } from '@/lib/community/login';
 import type { OrderDetail } from '@/types/order';
+import { reviewableLeg } from '@/lib/reviews/travel';
+import LegReview from '@/components/travel/LegReview';
 import RequireLogin from '@/components/trips/RequireLogin';
 import OrderDetailView from '@/components/orders/OrderDetailView';
 import CancelPanel, { type CancelScope } from '@/components/orders/CancelPanel';
@@ -100,6 +102,7 @@ function Detail({ token, orderId }: { token: string; orderId: string }) {
 
       <OrderDetailView order={order} voice={isAdmin ? 'ADMIN' : 'GUEST'} legActions={leg => (
         <>
+          {!isAdmin && reviewableLeg(leg) && <LegReview token={token} leg={leg} />}
           {!isAdmin && canOfferLegCancel(order, leg) && cancelling === null && (
             <div className="mt-3"><button type="button" className={secondaryButton} onClick={() => setCancelling({ kind: 'LEG', legId: leg.id })}>Hủy dịch vụ này</button></div>
           )}

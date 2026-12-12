@@ -405,7 +405,6 @@ function LoginModal({ onClose, onOpenHostSignup, next = null }: { onClose: () =>
         password,
       });
 
-      localStorage.setItem("token", response.token);
       await login(response);
 
       const role = response.role?.toLowerCase?.() || "";
@@ -967,7 +966,6 @@ function SignupModal({ onClose, variant = 'user' }: { onClose: () => void; varia
       
       if (response.verified) {
         if (!authResponse) throw new Error("Vui lòng đăng ký lại trước khi xác thực OTP.");
-        localStorage.setItem("token", authResponse.token);
         await login(authResponse);
 
         const role = authResponse.role?.toLowerCase?.() || "";

@@ -7,6 +7,7 @@ import { formatVnd } from '@/lib/api/travel-request';
 import type { BusRoute, OperatorBusDeparture, SeatLayout, SeatMap, Vehicle } from '@/types/travel';
 import CityPicker, { type PickedCity } from '@/components/travel/CityPicker';
 import OperatorProfileCard from '@/components/travel/OperatorProfileCard';
+import ReviewList from '@/components/travel/ReviewList';
 import SeatMapView from '@/components/travel/SeatMapView';
 import {
   ErrorNote, StatusBadge, card, errorText, formatDateTime, inputClass, primaryButton, secondaryButton,
@@ -41,6 +42,11 @@ function RouteForm({ initial, onSubmit, submitLabel }: {
       <button className={primaryButton} disabled={busy || !origin || !destination || origin.id === destination.id}>{submitLabel}</button>
     </form>
   );
+}
+
+function RouteReviews({ token, routeId }: { token: string; routeId: string }) {
+  const load = useCallback((page: number) => transportApi.reviews.operatorList(token, routeId, { page }), [token, routeId]);
+  return <div className="mt-3"><ReviewList load={load} title="Đánh giá của khách (xem trước, mọi trạng thái)" /></div>;
 }
 
 function RouteDepartures({ token, route, vehicles }: { token: string; route: BusRoute; vehicles: Vehicle[] }) {
@@ -228,6 +234,7 @@ export default function OperatorTransportPage() {
                     run(async () => { await transportApi.operator.updateRoute(token, r.id, { originCityId: o.id, destinationCityId: d.id, description: desc || undefined }); setEditing(null); })} />
                 </div>
               )}
+              {open === r.id && <RouteReviews token={token} routeId={r.id} />}
               {open === r.id && <RouteDepartures token={token} route={r} vehicles={vehicles} />}
             </li>
           ))}

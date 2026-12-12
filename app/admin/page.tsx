@@ -40,6 +40,7 @@ export default function AdminLoginPage() {
 
       const role = response.role?.toUpperCase?.() || '';
       if (role !== 'ADMIN') {
+        await authApi.logout(response.token).catch(() => {});
         setError('Tài khoản này không có quyền truy cập.');
         setLoading(false);
         return;

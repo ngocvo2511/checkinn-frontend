@@ -1,3 +1,5 @@
+import { getAccessToken } from './auth/token-store.ts';
+import { fetchWithRefresh } from './api/authed-fetch.ts';
 export interface PointsQuoteInput {
   userId: string;
   pointsToUse: number;
@@ -26,12 +28,11 @@ export function validPointsInput(input: PointsQuoteInput): boolean {
 
 export async function fetchPointsQuote(input: PointsQuoteInput, signal?: AbortSignal): Promise<PointsQuote> {
   if (!validPointsInput(input)) throw new Error('Số điểm và tổng tiền không hợp lệ.');
-  const token = typeof window === 'undefined' ? null : window.localStorage.getItem('token')
-    || window.localStorage.getItem('accessToken') || window.sessionStorage.getItem('token') || window.sessionStorage.getItem('accessToken');
+  const token = typeof window === 'undefined' ? null : getAccessToken();
   if (!token) throw new Error('Vui lòng đăng nhập để sử dụng điểm.');
   let response: Response;
   try {
-    response = await fetch(`/api/loyalty-points/${encodeURIComponent(input.userId)}/quote`, {
+    response = await fetchWithRefresh(`/api/loyalty-points/${encodeURIComponent(input.userId)}/quote`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({ pointsToUse: input.pointsToUse, totalAmount: input.totalAmount }), signal, cache: 'no-store',
     });

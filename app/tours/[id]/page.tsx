@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ArrowLeft, Check, X } from 'lucide-react';
 import { tourApi } from '@/lib/api/tours';
 import { formatVnd } from '@/lib/api/travel-request';
 import type { PublicTour } from '@/types/travel';
+import ReviewList from '@/components/travel/ReviewList';
 import TravelShell, { ErrorNote, StateMessage, card, errorText, formatDate, secondaryButton } from '@/components/travel/TravelShell';
 
 const POLICY_TEXT: Record<string, string> = {
@@ -23,6 +24,8 @@ export default function TourPage() {
   useEffect(() => {
     tourApi.tour(id).then(setTour).catch(e => (e?.code === 'NOT_FOUND' ? setMissing(true) : setError(errorText(e))));
   }, [id]);
+
+  const loadReviews = useCallback((page: number) => tourApi.reviews.list(id, { page }), [id]);
 
   if (missing) {
     return <TravelShell><StateMessage title="Tour không còn mở bán" detail="Tour có thể đã ngừng hoạt động hoặc chưa được công bố."
@@ -86,6 +89,7 @@ export default function TourPage() {
               Nếu không đủ số khách tối thiểu khi hết hạn nhận khách, tour được hủy và bạn được hoàn tiền đầy đủ.
             </p>
           </section>
+          <ReviewList load={loadReviews} />
         </div>
       )}
     </TravelShell>

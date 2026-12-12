@@ -1,4 +1,5 @@
 'use client';
+import { getAccessToken } from '@/lib/auth/token-store';
 
 import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
@@ -18,7 +19,7 @@ export default function AdminUserDetailPage() {
 
   useEffect(() => {
     // Get token from localStorage
-    const storedToken = localStorage.getItem('token');
+    const storedToken = getAccessToken();
     if (!storedToken) {
       router.push('/auth/login');
       return;

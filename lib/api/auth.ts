@@ -1,4 +1,4 @@
-import { bookingFetch } from './request-error.ts';
+import { bookingFetch, transportError } from './request-error.ts';
 const API_ROOT = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080';
 const API_BASE_URL = `${API_ROOT}/api/auth`;
 
@@ -9,6 +9,7 @@ export interface AuthResponse {
   fullName: string;
   role: string;
   emailVerified?: boolean;
+  expiresIn?: number;
 }
 
 export interface RegisterData {
@@ -27,6 +28,7 @@ export const authApi = {
   register: async (data: RegisterData): Promise<AuthResponse> => {
     const response = await bookingFetch(`${API_BASE_URL}/register`, {
       method: 'POST',
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
       },
@@ -52,6 +54,7 @@ export const authApi = {
   registerOwner: async (data: RegisterData): Promise<AuthResponse> => {
     const response = await bookingFetch(`${API_BASE_URL}/register-owner`, {
       method: 'POST',
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
       },
@@ -77,6 +80,7 @@ export const authApi = {
   login: async (data: LoginData): Promise<AuthResponse> => {
     const response = await bookingFetch(`${API_BASE_URL}/login`, {
       method: 'POST',
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
       },
@@ -101,13 +105,20 @@ export const authApi = {
     return response.json();
   },
 
-  logout: async (token: string): Promise<void> => {
-    const response = await bookingFetch(`${API_BASE_URL}/logout`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${token}`,
-      },
-    });
+  logout: async (token?: string | null): Promise<void> => {
+    // Plain fetch on purpose: the refresh-aware transport would swap in the stored token and could retry,
+    // but logout must revoke exactly the token the caller passed.
+    let response: Response;
+    try {
+      response = await fetch(`${API_BASE_URL}/logout`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch (error) {
+      throw transportError(error);
+    }
 
     if (!response.ok) {
       const text = await response.text();

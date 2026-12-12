@@ -8,7 +8,7 @@ for (const initial of ['V1_PENDING','V1_REVIEW_REQUIRED','V1_CONFIRMED']) {
       if(url.port==='8080') {
         const headers={'access-control-allow-origin':'*','access-control-allow-headers':'Authorization,Content-Type','access-control-allow-methods':'GET,OPTIONS'};
         if(route.request().method()==='OPTIONS') return route.fulfill({status:204,headers});
-        if(route.request().method()!=='GET') mutations++;
+        if(route.request().method()!=='GET'&&url.pathname!=='/api/auth/refresh') mutations++;
         return route.fulfill({status:failing?503:200,headers,json:{id:'fixture',status:state==='V1_CONFIRMED'?'CONFIRMED':'PENDING_PAYMENT',onsiteReservationStatus:state,paymentMethod:'HOTEL',paidAmount:0}});
       }
       if(url.origin!=='http://127.0.0.1:3300')return route.abort();
