@@ -2,9 +2,11 @@
 
 import { errorMessage } from '@/lib/error-message';
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { bookingAttempt, createWithBusyRetry, type BookingAttempt } from "@/lib/booking/creation-command";
+import { bookingAttempt, createWithBusyRetry, createWithRetiredKeyRetry, type BookingAttempt } from "@/lib/booking/creation-command";
+import { stayNights, stayProblem, STAY_PROBLEM_MESSAGES } from "@/lib/booking/stay-validation";
 import { Ban, CheckCircle2, Info, MinusCircle } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -34,8 +36,11 @@ export default function BookingPage() {
   const checkOut = searchParams.get("checkOut") || "";
   const adults = searchParams.get("adults") || "1";
   const children = searchParams.get("children") || "0";
-  const rooms = searchParams.get("rooms") || "1";
   const quantity = Number(searchParams.get("quantity") || "1");
+  const problem = stayProblem({ checkIn, checkOut, quantity: searchParams.get("quantity") || "1", adults, children });
+  const hotelBackHref = `/hotel/${encodeURIComponent(hotelId)}?${new URLSearchParams({
+    ...(checkIn ? { checkIn } : {}), ...(checkOut ? { checkOut } : {}), adults, children, rooms: String(quantity || 1), pickDates: "1",
+  }).toString()}`;
 
   const [guestName, setGuestName] = useState("");
   const [guestInfoName, setGuestInfoName] = useState("");
@@ -110,16 +115,10 @@ export default function BookingPage() {
   const basePrice = Number(roomPrice);
   const taxAndFees = 0;
   const subtotalPerRoom = basePrice;
-  const nights = useMemo(() => {
-    if (!checkIn || !checkOut) return 1;
-    const start = new Date(checkIn);
-    const end = new Date(checkOut);
-    const diff = Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
-    return diff > 0 ? diff : 1;
-  }, [checkIn, checkOut]);
+  const nights = useMemo(() => stayNights(checkIn, checkOut), [checkIn, checkOut]);
   const totalPrice = subtotalPerRoom * quantity * nights;
   
-  const pointsQuote = usePointsQuote(String(authUser?.userId || user?.userId || ''), totalPrice, pointsToUse);
+  const pointsQuote = usePointsQuote(String(authUser?.userId || user?.userId || ''), totalPrice, problem ? 0 : pointsToUse);
   const quotedPoints = pointsQuote.quote?.pointsToUse ?? 0;
   const pointsDiscount = pointsQuote.quote?.discountAmount ?? 0;
   const pointsBlocked = pointsToUse > 0 && pointsQuote.status !== 'ready';
@@ -206,6 +205,7 @@ export default function BookingPage() {
   };
 
   const handleProceed = async () => {
+    if (problem) return;
     if (pointsBlocked) {
       setSubmitError("Vui lòng chờ báo giá điểm hoặc xóa lựa chọn điểm trước khi tiếp tục.");
       return;
@@ -251,9 +251,11 @@ export default function BookingPage() {
         ],
       };
 
-      creationAttempt.current = bookingAttempt(creationAttempt.current, payload);
-      const key = creationAttempt.current.key;
-      const booking = await createWithBusyRetry(() => bookingApi.createBooking({ ...payload, idempotencyKey: key }));
+      const booking = await createWithRetiredKeyRetry(() => {
+        creationAttempt.current = bookingAttempt(creationAttempt.current, payload);
+        const key = creationAttempt.current.key;
+        return createWithBusyRetry(() => bookingApi.createBooking({ ...payload, idempotencyKey: key }));
+      }, () => { creationAttempt.current = null; });
       const params = new URLSearchParams({ bookingId: booking.id });
       router.push(`/booking/payment?${params.toString()}`);
     } catch (error: unknown) {
@@ -274,6 +276,13 @@ export default function BookingPage() {
             <h1 className="text-2xl font-semibold text-[#0F172A]">{hotelName}</h1>
             <p className="text-sm text-[#6B7280] mt-1">Hoàn tất đặt phòng của bạn</p>
           </div>
+
+          {problem && (
+            <div role="alert" className="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+              <p>{STAY_PROBLEM_MESSAGES[problem]}</p>
+              <Link href={hotelBackHref} className="mt-2 inline-block font-semibold text-[#2563EB] underline">Quay lại trang khách sạn để chọn ngày</Link>
+            </div>
+          )}
 
           <div className="grid gap-6 lg:grid-cols-[1fr_400px]">
             {/* Left: Booking Form */}
@@ -627,6 +636,8 @@ Khi nhận phòng, bạn phải mang theo Chứng minh thư. Các tài liệu c�
                   </div>
                 </div>
 
+                {!problem && (
+                <>
                 <div className="space-y-2 border-t border-[#E5E7EB] pt-4 mt-4">
                   <div className="flex items-center justify-between text-sm">
                     <span className="text-[#6B7280]">Giá phòng/đêm</span>
@@ -666,6 +677,8 @@ Khi nhận phòng, bạn phải mang theo Chứng minh thư. Các tài liệu c�
                 </div>
 
                 <p className="text-xs text-[#6B7280] mt-2">{quantity} phòng, {nights} đêm</p>
+                </>
+                )}
 
                 <div className="mt-4 rounded-lg border border-[#E5E7EB] p-3 text-sm text-[#374151]">
                   {cancellationPolicy ? (
@@ -685,7 +698,7 @@ Khi nhận phòng, bạn phải mang theo Chứng minh thư. Các tài liệu c�
 
                 <button
                   onClick={handleProceed}
-                  disabled={submitting || pointsBlocked || !cancellationPolicy || !policyAccepted}
+                  disabled={Boolean(problem) || submitting || pointsBlocked || !cancellationPolicy || !policyAccepted}
                   className={`w-full mt-6 rounded-lg px-4 py-3 text-white font-semibold shadow transition ${
                     submitting ? "bg-[#93C5FD]" : "bg-[#2563EB] hover:bg-[#1D4ED8]"
                   }`}

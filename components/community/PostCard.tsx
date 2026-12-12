@@ -95,7 +95,7 @@ export default function PostCard({ post, compact = false, onChange }: PostCardPr
       {(post.place || post.hotel || review) && (
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
           {post.hotel && (
-            <Link href={`/hotel/${post.hotel.id}`} className="inline-flex items-center gap-1 font-medium text-[#0057FF] hover:underline">
+            <Link href={`/hotel/${post.hotel.id}?pickDates=1`} className="inline-flex items-center gap-1 font-medium text-[#0057FF] hover:underline">
               <BedDouble className="h-4 w-4" />
               {post.hotel.name}
               {(post.hotel.cityName || post.hotel.provinceName) && (

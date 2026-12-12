@@ -100,7 +100,7 @@ export function FeaturedHotels() {
             key={hotel.id}
             role="button"
             tabIndex={0}
-            onClick={() => router.push(`/hotel/${hotel.id}`)}
+            onClick={() => router.push(`/hotel/${hotel.id}?pickDates=1`)}
             className="group overflow-hidden rounded-2xl border border-[#E0E2E7] bg-white shadow-md transition hover:shadow-xl cursor-pointer"
           >
             {/* Hotel Image */}

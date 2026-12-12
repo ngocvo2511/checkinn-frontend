@@ -157,6 +157,7 @@ interface HotelSearchBarProps {
   initialAdults?: string;
   initialChildren?: string;
   initialRooms?: string;
+  initialDatePickerOpen?: boolean;
   onSearch?: (data: {
     hotelId?: string;
     hotelName?: string;
@@ -178,6 +179,7 @@ export function HotelSearchBar({
   initialAdults,
   initialChildren,
   initialRooms,
+  initialDatePickerOpen = false,
   onSearch,
 }: HotelSearchBarProps) {
   const [selectedCity, setSelectedCity] = useState<City | null>(null);
@@ -193,7 +195,7 @@ export function HotelSearchBar({
   const [rooms, setRooms] = useState(parseInt(initialRooms || '1'));
 
   const [showLocationPicker, setShowLocationPicker] = useState(false);
-  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [showDatePicker, setShowDatePicker] = useState(initialDatePickerOpen);
   const [showGuestPicker, setShowGuestPicker] = useState(false);
   const [isDatePickerClosing, setIsDatePickerClosing] = useState(false);
   const [datePickerClick, setDatePickerClick] = useState<'first' | 'second'>(

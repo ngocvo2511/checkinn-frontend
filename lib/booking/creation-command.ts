@@ -43,3 +43,28 @@ export async function createWithBusyRetry<T>(create: () => Promise<T>, wait: (ms
     }
   }
 }
+
+export const KEY_RETIRED_MESSAGE = 'Giữ chỗ trước đó đã hết hiệu lực nên chưa thể tạo đơn. Vui lòng kiểm tra lại phòng trống và thử lại.';
+
+/**
+ * A retired key means its earlier hold was released, so a brand-new key is the only way to book.
+ * The caller supplies the attempt reset and a sender that reads the current key; a second retirement is surfaced.
+ */
+export async function createWithRetiredKeyRetry<T>(send: () => Promise<T>, resetAttempt: () => void): Promise<T> {
+  try {
+    return await send();
+  } catch (error) {
+    if (codeOf(error) !== 'IDEMPOTENCY_KEY_RETIRED') throw error;
+    resetAttempt();
+    try {
+      return await send();
+    } catch (second) {
+      if (codeOf(second) === 'IDEMPOTENCY_KEY_RETIRED') {
+        resetAttempt();
+        const e = second as ApiRequestError;
+        throw new ApiRequestError(e.status, e.code, KEY_RETIRED_MESSAGE, e.requestId, e.fieldErrors);
+      }
+      throw second;
+    }
+  }
+}
