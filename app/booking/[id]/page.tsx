@@ -9,6 +9,7 @@ import Footer from "@/components/Footer";
 import { bookingApi, type BookingResponse } from "@/lib/api/booking";
 import CancelBookingControl from "@/components/booking/CancelBookingControl";
 import { useAuth } from "@/hooks/useAuth";
+import PriceBreakdown from "@/components/booking/PriceBreakdown";
 import { canCancelAs } from "@/lib/booking/stay-lifecycle";
 import { isOrderBacked } from "@/lib/orders/history";
 import { canStartPayment, onsiteReservationMessage, paidReservationMessage } from "@/lib/booking/payment-state";
@@ -163,6 +164,9 @@ export default function BookingDetailsPage() {
               {/* Amounts */}
               <div className="rounded-2xl border border-[#E5E7EB] bg-white shadow-sm p-6">
                 <p className="text-sm font-semibold text-[#0F172A]">Thanh toán</p>
+                {booking.items?.length > 0 && (
+                  <div className="mt-2"><PriceBreakdown booking={booking} /></div>
+                )}
                 <div className="mt-2 text-sm text-[#4B5563] grid gap-1">
                   <span>Tổng tiền: {formatCurrency(Number(booking.totalAmount))}</span>
                   <span>Đã thanh toán: {formatCurrency(Number(booking.paidAmount))}</span>

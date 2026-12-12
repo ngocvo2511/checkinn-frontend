@@ -7,6 +7,8 @@ import ReviewForm from '@/components/ReviewForm';
 import { ArrowLeft, Hotel, Calendar, Lightbulb, Dot } from 'lucide-react';
 import { bookingApi } from '@/lib/api/booking';
 import { hotelApi } from '@/lib/api/hotels';
+import { ApiRequestError } from '@/lib/api/request-error';
+import { loginHref } from '@/lib/community/login';
 
 interface BookingInfo {
   id: string;
@@ -67,7 +69,10 @@ function NewReviewContent() {
         });
       } catch (error) {
         console.error('Error fetching booking info:', error);
-        // Fallback: redirect back if can't load
+        if (error instanceof ApiRequestError && (error.status === 401 || error.status === 403)) {
+          router.replace(loginHref(`/reviews/new?bookingId=${bookingId}&hotelId=${hotelId}`));
+          return;
+        }
         router.push('/booking/history');
       } finally {
         setLoading(false);
@@ -102,7 +107,7 @@ function NewReviewContent() {
         <div className="text-center">
           <p className="text-gray-600 mb-4">Vui lòng đăng nhập để đánh giá</p>
           <button
-            onClick={() => router.push('/login')}
+            onClick={() => router.push(loginHref(`/reviews/new?bookingId=${bookingId ?? ''}&hotelId=${hotelId ?? ''}`))}
             className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
           >
             Đăng nhập

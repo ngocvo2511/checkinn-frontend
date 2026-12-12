@@ -19,6 +19,9 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { bookingApi, type BookingResponse, type CancellationPolicyDetails } from "@/lib/api/booking";
 import { useAuth } from "@/hooks/useAuth";
+import { ApiRequestError } from "@/lib/api/request-error";
+import { loginHref } from "@/lib/community/login";
+import PriceBreakdown from "@/components/booking/PriceBreakdown";
 
 const formatPrice = (value?: number) => {
   if (value === undefined || value === null) return "Liên hệ";
@@ -29,6 +32,7 @@ export default function PaymentPage() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { user, isLoading: authLoading } = useAuth();
+  const userId = user?.userId;
 
   const hotelName = searchParams.get("hotelName") || "";
   const roomName = searchParams.get("roomName") || "";
@@ -105,8 +109,8 @@ export default function PaymentPage() {
     if (authLoading) return;
 
     // Check if user is authenticated
-    if (!user) {
-      router.push("/");
+    if (!userId) {
+      router.replace(bookingId ? loginHref(`/booking/payment?bookingId=${bookingId}`) : "/");
       return;
     }
 
@@ -115,8 +119,7 @@ export default function PaymentPage() {
     // Client-side auth check: if no token, force login before fetching booking details
     const token = typeof window !== "undefined" ? getAccessToken() : null;
     if (!token) {
-      const redirect = encodeURIComponent(`/booking/payment?bookingId=${bookingId}`);
-      router.replace(`/login?redirect=${redirect}`);
+      router.replace(loginHref(`/booking/payment?bookingId=${bookingId}`));
       return;
     }
 
@@ -130,15 +133,13 @@ export default function PaymentPage() {
         if (!active) return;
         const msg = errorMessage(err) || "Không lấy được thông tin đặt phòng";
         setError(msg);
-        // If backend enforces auth and we hit 401/403, send user to login instead of showing booking info
-        if (msg.includes("401") || msg.toLowerCase().includes("unauthorized") || msg.includes("403")) {
-          const redirect = encodeURIComponent(`/booking/payment?bookingId=${bookingId}`);
-          router.replace(`/login?redirect=${redirect}`);
+        if (err instanceof ApiRequestError && (err.status === 401 || err.status === 403)) {
+          router.replace(loginHref(`/booking/payment?bookingId=${bookingId}`));
         }
       })
       .finally(() => { if (active) setFetchingBooking(false); });
     return () => { active = false; };
-  }, [bookingId, user, authLoading, router]);
+  }, [bookingId, userId, authLoading, router]);
 
   useEffect(() => {
     if (!booking) return;
@@ -172,7 +173,7 @@ export default function PaymentPage() {
   useEffect(() => {
     let active = true;
     const refresh = async () => {
-      if (!bookingId || !user || authLoading) return;
+      if (!bookingId || !userId || authLoading) return;
       try {
         const latest = await bookingApi.getBooking(bookingId);
         if (active) setBooking(latest);
@@ -190,7 +191,7 @@ export default function PaymentPage() {
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [bookingId, user, authLoading]);
+  }, [bookingId, userId, authLoading]);
 
   useEffect(() => {
     const onPageShow = (event: PageTransitionEvent) => { if (event.persisted) setRedirecting(false); };
@@ -461,7 +462,9 @@ export default function PaymentPage() {
                 </div>
 
                 {/* Pricing */}
-                <div className="pt-3 border-t border-dashed border-[#E5E7EB] space-y-2 text-sm">
+                <div className="pt-3 border-t border-dashed border-[#E5E7EB]">
+                  {booking?.items?.length ? <PriceBreakdown booking={booking} /> : (
+                  <div className="space-y-2 text-sm">
                   <div className="flex items-center justify-between">
                     <span className="text-[#6B7280]">Giá phòng/đêm</span>
                     <span className="text-[#0F172A] font-semibold">{formatPrice(displaySubtotalPerRoom)}</span>
@@ -480,6 +483,8 @@ export default function PaymentPage() {
                     <span className="text-base font-semibold text-[#0F172A]">Tổng cộng</span>
                     <span className="text-lg font-bold text-[#DC2626]">{formatPrice(displayTotalPrice)}</span>
                   </div>
+                  </div>
+                  )}
                 </div>
               </div>
 

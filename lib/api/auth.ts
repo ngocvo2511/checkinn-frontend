@@ -24,6 +24,20 @@ export interface LoginData {
   password: string;
 }
 
+async function authError(response: Response, fallback: string): Promise<Error> {
+  let text = '';
+  try { text = await response.text(); } catch { return new Error(fallback); }
+  try {
+    const json: unknown = JSON.parse(text);
+    if (json && typeof json === 'object') {
+      const body = json as { message?: unknown; error?: unknown };
+      const message = [body.message, body.error].find((v): v is string => typeof v === 'string' && v.trim() !== '');
+      return new Error(message || fallback);
+    }
+  } catch { /* Gateway and rate-limit errors can be plain text. */ }
+  return new Error(text.trim() && !/^\s*[<{\[]/.test(text) && text.length <= 1000 ? text : fallback);
+}
+
 export const authApi = {
   register: async (data: RegisterData): Promise<AuthResponse> => {
     const response = await bookingFetch(`${API_BASE_URL}/register`, {
@@ -35,18 +49,7 @@ export const authApi = {
       body: JSON.stringify(data),
     });
 
-    if (!response.ok) {
-      const text = await response.text();
-      try {
-        const json = JSON.parse(text);
-        throw new Error(json.message || json.error || 'Đăng ký thất bại');
-      } catch (err) {
-        if (err instanceof Error && err.message !== text) {
-          throw err;
-        }
-        throw new Error(text || 'Đăng ký thất bại');
-      }
-    }
+    if (!response.ok) throw await authError(response, 'Đăng ký thất bại');
 
     return response.json();
   },
@@ -61,18 +64,7 @@ export const authApi = {
       body: JSON.stringify(data),
     });
 
-    if (!response.ok) {
-      const text = await response.text();
-      try {
-        const json = JSON.parse(text);
-        throw new Error(json.message || json.error || 'Đăng ký thất bại');
-      } catch (err) {
-        if (err instanceof Error && err.message !== text) {
-          throw err;
-        }
-        throw new Error(text || 'Đăng ký thất bại');
-      }
-    }
+    if (!response.ok) throw await authError(response, 'Đăng ký thất bại');
 
     return response.json();
   },
@@ -87,20 +79,7 @@ export const authApi = {
       body: JSON.stringify(data),
     });
 
-    if (!response.ok) {
-      const text = await response.text();
-      try {
-        const json = JSON.parse(text);
-        // Lấy message từ JSON error response
-        const errorMsg = json.message || json.error || text;
-        throw new Error(errorMsg);
-      } catch (err) {
-        if (err instanceof Error && err.message !== text) {
-          throw err;
-        }
-        throw new Error(text || 'Đăng nhập thất bại');
-      }
-    }
+    if (!response.ok) throw await authError(response, 'Đăng nhập thất bại');
 
     return response.json();
   },
@@ -120,18 +99,7 @@ export const authApi = {
       throw transportError(error);
     }
 
-    if (!response.ok) {
-      const text = await response.text();
-      try {
-        const json = JSON.parse(text);
-        throw new Error(json.message || json.error || 'Logout failed');
-      } catch (err) {
-        if (err instanceof Error && err.message !== text) {
-          throw err;
-        }
-        throw new Error(text || 'Logout failed');
-      }
-    }
+    if (!response.ok) throw await authError(response, 'Logout failed');
   },
 
   changePassword: async (currentPassword: string, newPassword: string, token: string): Promise<void> => {
@@ -162,18 +130,7 @@ export const authApi = {
       body: JSON.stringify({ email, otpCode }),
     });
 
-    if (!response.ok) {
-      const text = await response.text();
-      try {
-        const json = JSON.parse(text);
-        throw new Error(json.message || json.error || 'Xác thực OTP thất bại');
-      } catch (err) {
-        if (err instanceof Error && err.message !== text) {
-          throw err;
-        }
-        throw new Error(text || 'Xác thực OTP thất bại');
-      }
-    }
+    if (!response.ok) throw await authError(response, 'Xác thực OTP thất bại');
 
     return response.json();
   },
@@ -186,18 +143,7 @@ export const authApi = {
       },
     });
 
-    if (!response.ok) {
-      const text = await response.text();
-      try {
-        const json = JSON.parse(text);
-        throw new Error(json.message || json.error || 'Không thể gửi lại OTP');
-      } catch (err) {
-        if (err instanceof Error && err.message !== text) {
-          throw err;
-        }
-        throw new Error(text || 'Không thể gửi lại OTP');
-      }
-    }
+    if (!response.ok) throw await authError(response, 'Không thể gửi lại OTP');
 
     return response.json();
   },
@@ -210,18 +156,7 @@ export const authApi = {
       },
     });
 
-    if (!response.ok) {
-      const text = await response.text();
-      try {
-        const json = JSON.parse(text);
-        throw new Error(json.message || json.error || 'Không thể gửi yêu cầu đặt lại mật khẩu');
-      } catch (err) {
-        if (err instanceof Error && err.message !== text) {
-          throw err;
-        }
-        throw new Error(text || 'Không thể gửi yêu cầu đặt lại mật khẩu');
-      }
-    }
+    if (!response.ok) throw await authError(response, 'Không thể gửi yêu cầu đặt lại mật khẩu');
 
     return response.json();
   },
@@ -235,18 +170,7 @@ export const authApi = {
       body: JSON.stringify({ email, otpCode, newPassword }),
     });
 
-    if (!response.ok) {
-      const text = await response.text();
-      try {
-        const json = JSON.parse(text);
-        throw new Error(json.message || json.error || 'Không thể đặt lại mật khẩu');
-      } catch (err) {
-        if (err instanceof Error && err.message !== text) {
-          throw err;
-        }
-        throw new Error(text || 'Không thể đặt lại mật khẩu');
-      }
-    }
+    if (!response.ok) throw await authError(response, 'Không thể đặt lại mật khẩu');
 
     return response.json();
   },

@@ -4,13 +4,15 @@ import { authUser, readAuth, storeAuth, type AuthUser } from '@/lib/auth/session
 import { clearLegacyKeys, clearSession, readToken, writeSession, AUTH_CHANGED } from '@/lib/auth/token-store';
 import { rescheduleSessionRefresh, startSessionRefresh, stopSessionRefresh } from '@/lib/api/authed-fetch';
 
+// A token refresh re-announces the same identity; keeping the old object stops effects keyed on `user` from refetching.
+const sameIdentity=(a: AuthUser | null,b: AuthUser | null) => a===b || (!!a && !!b && a.userId===b.userId && a.role===b.role && a.email===b.email);
 const announce=() => window.dispatchEvent(new Event(AUTH_CHANGED));
 export function useAuth() {
   const [user,setUser]=useState<AuthUser | null>(null);
   const [loading,setLoading]=useState(true);
   useEffect(() => {
     clearLegacyKeys(localStorage,sessionStorage);
-    const read=() => { const current=readAuth(localStorage); if (!current) clearSession(localStorage);setUser(current);setLoading(false); };
+    const read=() => { const current=readAuth(localStorage); if (!current) clearSession(localStorage);setUser(previous => sameIdentity(previous,current)?previous:current);setLoading(false); };
     read();startSessionRefresh();window.addEventListener(AUTH_CHANGED,read);window.addEventListener('storage',read);
     return () => {window.removeEventListener(AUTH_CHANGED,read);window.removeEventListener('storage',read);};
   },[]);

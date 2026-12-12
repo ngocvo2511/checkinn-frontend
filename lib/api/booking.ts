@@ -65,6 +65,8 @@ export interface BookingResponse {
   paymentMethod?: string; // HOTEL, VNPAY
   voucherCode?: string;
   voucherDiscount?: number;
+  usedPoints?: number;
+  pointsDiscountAmount?: number;
   contactName: string;
   contactEmail: string;
   contactPhone: string;

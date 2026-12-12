@@ -26,6 +26,7 @@ export default function BookingPage() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { user: authUser, isLoading: authLoading } = useAuth();
+  const authUserId = authUser?.userId;
 
   const hotelId = searchParams.get("hotelId") || "";
   const hotelName = searchParams.get("hotelName") || "";
@@ -78,7 +79,7 @@ export default function BookingPage() {
     if (authLoading) return;
 
     // Check if user is authenticated
-    if (!authUser) {
+    if (!authUserId) {
       router.push("/");
       return;
     }
@@ -103,7 +104,7 @@ export default function BookingPage() {
     } catch (err) {
       console.error("Failed to parse user", err);
     }
-  }, [authUser, authLoading, router]);
+  }, [authUserId, authLoading, router]);
 
   // Validation states
   const [errors, setErrors] = useState({
