@@ -11,6 +11,7 @@ import CancelBookingControl from "@/components/booking/CancelBookingControl";
 import { useAuth } from "@/hooks/useAuth";
 import PriceBreakdown from "@/components/booking/PriceBreakdown";
 import { canCancelAs } from "@/lib/booking/stay-lifecycle";
+import { formatStayDate } from "@/lib/search/stay-dates";
 import { isOrderBacked } from "@/lib/orders/history";
 import { canStartPayment, onsiteReservationMessage, paidReservationMessage } from "@/lib/booking/payment-state";
 
@@ -25,10 +26,7 @@ const statusColor: Record<string, string> = {
 };
 
 function formatDate(value?: string | Date) {
-  if (!value) return "--";
-  const d = typeof value === "string" ? new Date(value) : value;
-  if (Number.isNaN(d.getTime())) return "--";
-  return d.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
+  return formatStayDate(value instanceof Date ? value.toISOString() : value);
 }
 
 function formatCurrency(amount?: number | null) {

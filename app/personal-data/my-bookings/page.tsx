@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import ReviewForm from '@/components/ReviewForm';
 import ReviewSection from '@/components/ReviewSection';
 import { bookingApi, type BookingResponse } from '@/lib/api/booking';
+import { loginHref } from '@/lib/community/login';
 import { errorMessage } from '@/lib/error-message';
 import { formatStayDate } from '@/lib/search/stay-dates';
 import { getAccessToken } from '@/lib/auth/token-store';
@@ -38,7 +39,7 @@ export default function MyBookingsPage() {
     const storedUserId = readAuth(localStorage)?.userId;
 
     if (!token || !storedUserId) {
-      router.push('/auth/login');
+      router.push(loginHref('/personal-data/my-bookings'));
       return;
     }
 

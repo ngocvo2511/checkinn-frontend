@@ -96,6 +96,20 @@ test('my bookings lists CHECKED_OUT stays from the user endpoint with date-only 
   await expect(page.getByText('1.234.000')).toBeVisible();
 });
 
+test('booking detail shows date-only stay days unshifted', async ({ page }) => {
+  await signIn(page, path => path === `/api/bookings/${bookingId}` ? { json: { ...pointsBooking, status: 'CONFIRMED' } }
+    : path === '/api/bookings/cancellation-policy' ? { json: { version: 'V', checkInTime: '14:00', timeZone: 'Asia/Ho_Chi_Minh', freeCancellationHours: 24 } } : undefined);
+  await page.goto(`/booking/${bookingId}`);
+  await expect(page.getByText('Nhận phòng: 01/01/2027')).toBeVisible();
+  await expect(page.getByText('Trả phòng: 04/01/2027')).toBeVisible();
+});
+
+test('my bookings sends a signed-out user to the login entry with a return path', async ({ page }) => {
+  await page.route('**/api/auth/session', route => route.fulfill({ json: null }));
+  await page.goto('/personal-data/my-bookings');
+  await expect(page).toHaveURL(/\?login=1&next=%2Fpersonal-data%2Fmy-bookings/);
+});
+
 test('my bookings shows an error state instead of an empty list when loading fails', async ({ page }) => {
   await signIn(page, path => path === `/api/bookings/user/${userId}` ? { status: 500, json: { message: 'boom' } } : undefined);
   await page.goto('/personal-data/my-bookings');
