@@ -1,4 +1,5 @@
 "use client";
+import { formatStayDate } from '@/lib/search/stay-dates';
 import { getAccessToken } from '@/lib/auth/token-store';
 
 import { useEffect, useMemo, useState } from "react";
@@ -31,10 +32,7 @@ const statusColor: Record<string, string> = {
 };
 
 function formatDate(value?: string | Date) {
-  if (!value) return "--";
-  const d = typeof value === "string" ? new Date(value) : value;
-  if (Number.isNaN(d.getTime())) return "--";
-  return d.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
+  return formatStayDate(value instanceof Date ? value.toISOString() : value);
 }
 
 function formatCurrency(amount?: number | null) {

@@ -1,5 +1,6 @@
 'use client';
 
+import { formatStayDate } from '@/lib/search/stay-dates';
 import { canRecordOnsiteReceipt } from '@/lib/booking/payment-state';
 import { hostActions, statusChangeErrorMessage } from '@/lib/booking/stay-lifecycle';
 import { useState } from 'react';
@@ -39,14 +40,7 @@ export default function BookingDetailModal({
     onClose();
   };
 
-  const formatDate = (dateString: string) => {
-    if (!dateString) return 'N/A';
-    return new Date(dateString).toLocaleDateString('vi-VN', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric'
-    });
-  };
+  const formatDate = (dateString: string) => formatStayDate(dateString, 'N/A');
 
   const getStatusName = (status: string) => {
     const statusMap: { [key: string]: string } = {

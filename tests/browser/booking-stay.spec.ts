@@ -188,3 +188,35 @@ test('past dates on the hotel page disable Chọn without calling availability',
   await expect(page.getByTestId('room-availability')).toHaveText('Chọn ngày để xem phòng trống');
   expect(checks).toBe(0);
 });
+
+for (const typed of ['0912345678', '+84 912 345 678', '84912345678']) {
+  test(`phone ${typed} is submitted as E.164`, async ({ page }) => {
+    const sent: string[] = [];
+    await mockBooking(page, [{ status: 201, headers: cors, json: { id: 'booking-phone' } }], []);
+    await page.route('**/api/bookings', route => {
+      if (route.request().method() === 'POST') sent.push(route.request().postDataJSON().contactPhone);
+      return route.fallback();
+    });
+    await page.goto(bookingQuery({ checkIn: day(10), checkOut: day(11) }));
+    await fillForm(page);
+    await page.locator('input[type="tel"]').fill(typed);
+    await submit(page).click();
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0]).toBe('+84912345678');
+  });
+}
+
+test('an invalid phone blocks submission with a message', async ({ page }) => {
+  const sent: string[] = [];
+  await mockBooking(page, [], []);
+  await page.route('**/api/bookings', route => {
+    if (route.request().method() === 'POST') sent.push('post');
+    return route.fallback();
+  });
+  await page.goto(bookingQuery({ checkIn: day(10), checkOut: day(11) }));
+  await fillForm(page);
+  await page.locator('input[type="tel"]').fill('12345');
+  await submit(page).click();
+  await expect(page.getByText('Số điện thoại không hợp lệ')).toBeVisible();
+  expect(sent).toHaveLength(0);
+});

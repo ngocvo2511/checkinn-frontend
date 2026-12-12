@@ -1,6 +1,7 @@
 "use client";
-import { getAccessToken } from '@/lib/auth/token-store';
+import { getAccessToken, clearSession, browserStorage } from '@/lib/auth/token-store';
 
+import { parseStayDate, stayNights } from '@/lib/search/stay-dates';
 import { errorMessage } from '@/lib/error-message';
 import { canStartPayment, holdAllowsVnPay, holdSecondsRemaining, HOLD_TOO_SHORT_MESSAGE, REFUND_PENDING_MESSAGE, vnPayInitMessage } from "@/lib/booking/payment-state";
 
@@ -85,10 +86,10 @@ export default function PaymentPage() {
     const cin = booking?.checkInDate ?? checkIn;
     const cout = booking?.checkOutDate ?? checkOut;
     if (!cin || !cout) return 1;
-    const start = new Date(cin);
-    const end = new Date(cout);
-    const diff = Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
-    return diff > 0 ? diff : 1;
+    const start = parseStayDate(cin);
+    const end = parseStayDate(cout);
+    const diff = start && end ? stayNights(start, end) : null;
+    return diff !== null && diff > 0 ? diff : 1;
   }, [booking?.checkInDate, booking?.checkOutDate, checkIn, checkOut]);
   
   const displayTotalPrice = booking?.totalAmount ?? (displaySubtotalPerRoom * displayQuantity * nights);
@@ -134,6 +135,8 @@ export default function PaymentPage() {
         const msg = errorMessage(err) || "Không lấy được thông tin đặt phòng";
         setError(msg);
         if (err instanceof ApiRequestError && (err.status === 401)) {
+          const storage = browserStorage();
+          if (storage) clearSession(storage);
           router.replace(loginHref(`/booking/payment?bookingId=${encodeURIComponent(bookingId)}`));
         }
       })

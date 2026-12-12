@@ -1,5 +1,6 @@
 "use client";
 
+import { sanitizePhoneInput, toE164Phone } from "@/lib/booking/contact-phone";
 import { errorMessage } from '@/lib/error-message';
 
 import Link from "next/link";
@@ -160,22 +161,14 @@ export default function BookingPage() {
     if (!value.trim()) {
       return "Điện thoại là phần bắt buộc";
     }
-    const phoneDigits = value.replace(/\D/g, "");
-    if (phoneDigits.length !== 9) {
-      return "Điện thoại phải là 9 ký tự số";
+    if (!toE164Phone(value)) {
+      return "Số điện thoại không hợp lệ (ví dụ 912345678 hoặc +84912345678)";
     }
     return "";
   };
 
   const handlePhoneChange = (value: string) => {
-    let cleaned = value.replace(/\D/g, "");
-    // Auto remove leading 0 if 10 digits
-    if (cleaned.length === 10 && cleaned.startsWith("0")) {
-      cleaned = cleaned.substring(1);
-    }
-    // Only allow up to 9 digits
-    cleaned = cleaned.substring(0, 9);
-    setGuestPhone(cleaned);
+    setGuestPhone(sanitizePhoneInput(value));
   };
 
   const handleContactBlur = () => {
@@ -232,7 +225,7 @@ export default function BookingPage() {
         children: Number(children),
         contactName: guestName,
         contactEmail: guestEmail,
-        contactPhone: guestPhone,
+        contactPhone: toE164Phone(guestPhone) ?? guestPhone,
         specialRequests,
         pointsToUse: quotedPoints > 0 ? quotedPoints : undefined,
         acceptedCancellationPolicyVersion: cancellationPolicy.version,

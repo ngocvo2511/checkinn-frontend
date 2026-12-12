@@ -73,6 +73,35 @@ test('a 401 on the payment page lands on the login entry with a return path', as
   await page.goto(`/booking/payment?bookingId=${bookingId}`);
   await expect(page).toHaveURL(new RegExp('/\\?login=1&next=' + encodeURIComponent(`/booking/payment?bookingId=${bookingId}`).replace(/[?.]/g, '\\$&')));
   await expect(page.getByPlaceholder('Enter your email address')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('token'))).toBeNull();
+});
+
+test('a 401 on the review page clears the session before the login redirect', async ({ page }) => {
+  await signIn(page, path => path === `/api/bookings/${bookingId}` ? { status: 401, json: { message: 'expired' } }
+    : path === '/api/auth/refresh' ? { status: 401, json: {} } : undefined);
+  await page.goto(`/reviews/new?bookingId=${bookingId}&hotelId=h1`);
+  await expect(page).toHaveURL(/\?login=1&next=/);
+  await expect(page.getByPlaceholder('Enter your email address')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('token'))).toBeNull();
+});
+
+test('my bookings lists CHECKED_OUT stays from the user endpoint with date-only days intact', async ({ page }) => {
+  const row = (id: string, status: string) => ({ ...pointsBooking, id, status, hotelId: 'h1', hotelName: 'Khách sạn ' + id, checkInDate: '2027-01-01', checkOutDate: '2027-01-04', totalAmount: 1234000 });
+  await signIn(page, path => path === `/api/bookings/user/${userId}` ? { json: [row('done', 'CHECKED_OUT'), row('open', 'CONFIRMED')] } : undefined);
+  await page.goto('/personal-data/my-bookings');
+  await expect(page.getByText('Khách sạn done')).toBeVisible();
+  await expect(page.getByText('Khách sạn open')).toHaveCount(0);
+  await expect(page.getByText('01/01/2027')).toBeVisible();
+  await expect(page.getByText('04/01/2027')).toBeVisible();
+  await expect(page.getByText('1.234.000')).toBeVisible();
+});
+
+test('my bookings shows an error state instead of an empty list when loading fails', async ({ page }) => {
+  await signIn(page, path => path === `/api/bookings/user/${userId}` ? { status: 500, json: { message: 'boom' } } : undefined);
+  await page.goto('/personal-data/my-bookings');
+  await expect(page.locator('div[role=alert]').filter({ hasText: 'Thử lại' })).toBeVisible();
+  await expect(page.getByText('Bạn chưa có đơn đặt phòng nào')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Thử lại' })).toBeVisible();
 });
 
 test('a 403 on the payment page stays put and shows the message', async ({ page }) => {

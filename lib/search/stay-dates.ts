@@ -12,3 +12,15 @@ export function stayNights(checkIn: Date, checkOut: Date): number | null {
   const day=(date:Date)=>{const utc=new Date(0);utc.setUTCFullYear(date.getFullYear(),date.getMonth(),date.getDate());return utc.getTime();};
   return (day(checkOut)-day(checkIn))/86400000;
 }
+
+const DISPLAY_ZONE = 'Asia/Ho_Chi_Minh';
+
+/** Formats a date-only value from its parts, so no timezone can shift the day; full timestamps are shown as the calendar day in the hotel's zone. */
+export function formatStayDate(value?: string | null, fallback = '--'): string {
+  if (!value) return fallback;
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (dateOnly) return parseStayDate(value) ? `${dateOnly[3]}/${dateOnly[2]}/${dateOnly[1]}` : fallback;
+  const instant = new Date(value);
+  if (Number.isNaN(instant.getTime())) return fallback;
+  return new Intl.DateTimeFormat('vi-VN', { timeZone: DISPLAY_ZONE, day: '2-digit', month: '2-digit', year: 'numeric' }).format(instant);
+}

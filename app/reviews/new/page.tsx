@@ -1,5 +1,5 @@
 'use client';
-import { getAccessToken } from '@/lib/auth/token-store';
+import { getAccessToken, clearSession, browserStorage } from '@/lib/auth/token-store';
 
 import { useEffect, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -8,6 +8,7 @@ import { ArrowLeft, Hotel, Calendar, Lightbulb, Dot } from 'lucide-react';
 import { bookingApi } from '@/lib/api/booking';
 import { hotelApi } from '@/lib/api/hotels';
 import { ApiRequestError } from '@/lib/api/request-error';
+import { formatStayDate } from '@/lib/search/stay-dates';
 import { loginHref } from '@/lib/community/login';
 
 interface BookingInfo {
@@ -71,6 +72,8 @@ function NewReviewContent() {
       } catch (error) {
         console.error('Error fetching booking info:', error);
         if (error instanceof ApiRequestError && error.status === 401) {
+          const storage = browserStorage();
+          if (storage) clearSession(storage);
           router.replace(loginHref(reviewNext(bookingId, hotelId)));
           return;
         }
@@ -138,13 +141,7 @@ function NewReviewContent() {
     );
   }
 
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('vi-VN', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-    });
-  };
+  const formatDate = (dateString: string) => formatStayDate(dateString, 'N/A');
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-gray-50 to-white">
