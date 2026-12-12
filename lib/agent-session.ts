@@ -1,11 +1,16 @@
-import { agentRequest, type AgentCommand, type AgentConversation } from './api/agent.ts';
+import { AgentRequestError, agentRequest, type AgentCommand, type AgentConversation } from './api/agent.ts';
 import { ApiRequestError } from './api/request-error.ts';
 
 export interface ChatEntry { role: 'user' | 'assistant'; text: string; view?: AgentConversation }
-export interface ChatState { conversation: AgentConversation | null; history: ChatEntry[]; busy: boolean; error: string; needsReload: boolean; denied: boolean; expired: boolean }
+/** retry: the last message, offered again through the explicit "Thử lại" button only (never sent automatically). */
+export interface ChatState { conversation: AgentConversation | null; history: ChatEntry[]; busy: boolean; error: string; needsReload: boolean; denied: boolean; expired: boolean; retry: string | null }
 type Transport = typeof agentRequest;
 /** User-visible history line for a confirmation action (Vietnamese UI copy). */
 const confirmationLabel = (type: string) => type==='STAY_DATES' ? 'Xác nhận ngày lưu trú' : type==='DESTINATION' ? 'Xác nhận điểm đến' : 'Xác nhận số khách và số phòng';
+/** (a) the assistant is busy or temporarily failing; the user may press "Thử lại". */
+export const AGENT_BUSY_MESSAGE = 'Trợ lý đang bận hoặc tạm thời gặp sự cố. Hãy đợi một chút rồi bấm "Thử lại"; tin nhắn chưa được gửi lại.';
+/** The assistant is switched off: not a transient fault, so no retry is offered. */
+export const AGENT_DISABLED_MESSAGE = 'Trợ lý hiện đang tắt. Bạn vẫn có thể tự tìm kiếm khách sạn trên trang.';
 export const agentErrorMessage = (error: ApiRequestError) => {
   if (error.code === 'SELECTION_NOT_ADMITTED') return 'Lựa chọn đã hết hạn hoặc không còn hợp lệ. Hãy tìm lại và chọn khách sạn, yêu cầu danh sách phòng mới rồi chọn lại. Hiệu lực 30 giây tính từ lần tra cứu gốc.';
   if (error.code === 'CONFIRMATION_NOT_ADMITTED') return 'Thông tin cần xác nhận đã thay đổi. Hãy xem trạng thái mới.';
@@ -13,12 +18,27 @@ export const agentErrorMessage = (error: ApiRequestError) => {
   if (error.status === 403) return 'Tài khoản không có quyền dùng trợ lý.';
   if (error.status === 404) return 'Cuộc trò chuyện đã hết hạn hoặc không còn tồn tại. Hãy bắt đầu phiên mới.';
   if (error.status === 429) return 'Có quá nhiều yêu cầu. Hãy chờ rồi thử lại có chủ đích.';
+  if (error.code === 'AGENT_DISABLED') return AGENT_DISABLED_MESSAGE;
+  if (error instanceof AgentRequestError && error.retryable) return AGENT_BUSY_MESSAGE;
   if (error.status === 503) return 'Trợ lý đang tắt hoặc dịch vụ chưa sẵn sàng. Vui lòng thử lại sau.';
   return 'Chưa xác định được kết quả. Đã yêu cầu đồng bộ trạng thái; không tự gửi lại thao tác. Hãy kiểm tra trước khi gửi tiếp.';
 };
+export type AgentNoticeKind = 'SELECTION' | 'BUSY' | 'DATA' | 'UNVERIFIED';
+/**
+ * Notice for a returned turn without (complete) verified data. (b) DATA: the READ failed or is partial; (a) BUSY: the
+ * turn/model was busy or timed out. Neither is an empty result. Clarifications (c) keep the backend question: no notice.
+ */
+export const agentViewNotice = (view: AgentConversation): { kind: AgentNoticeKind; text: string } | null => {
+  if (!(view.errors.length > 0 || view.outcome === 'UNAVAILABLE' || view.outcome === 'PARTIAL')) return null;
+  if (view.errors.includes('SELECTION_REQUIRED')) return { kind: 'SELECTION', text: 'Hãy tìm lại khách sạn và chọn từ kết quả mới; sau đó yêu cầu danh sách phòng mới để chọn lại.' };
+  if (view.status === 'READ_UNAVAILABLE') return { kind: 'DATA', text: 'Chưa lấy được dữ liệu để trả lời; đây không phải kết quả trống. Hãy thử lại.' };
+  if (view.outcome === 'PARTIAL') return { kind: 'DATA', text: 'Một phần dữ liệu chưa thể xác minh. Hãy yêu cầu kiểm tra lại; đây không phải kết quả trống.' };
+  if (view.retryable) return { kind: 'BUSY', text: 'Trợ lý đang bận hoặc tạm lỗi nên chưa trả lời được; đây không phải kết quả trống. Hãy thử lại sau ít giây.' };
+  return { kind: 'UNVERIFIED', text: 'Một phần dữ liệu chưa thể xác minh. Hãy yêu cầu kiểm tra lại; đây không phải kết quả trống.' };
+};
 /** Memory only, scoped to the authenticated widget mount. Snapshot is state, never recovered chat history. */
 export class AgentSession {
-  private state: ChatState = { conversation:null, history:[], busy:false, error:'', needsReload:false, denied:false, expired:false };
+  private state: ChatState = { conversation:null, history:[], busy:false, error:'', needsReload:false, denied:false, expired:false, retry:null };
   private listeners = new Set<() => void>();
   private sequence = 0;
   private generation = 0;
@@ -44,7 +64,7 @@ export class AgentSession {
   async start() {
     if (this.state.busy || this.state.denied || this.disposed) return;
     const n=++this.sequence;
-    this.generation=0; this.set({conversation:null,history:[],busy:true,error:'',needsReload:false,expired:false});
+    this.generation=0; this.set({conversation:null,history:[],busy:true,error:'',needsReload:false,expired:false,retry:null});
     try { const v=await this.transport(this.token); if(this.current(n)) this.accept(v,false); }
     catch(error) { if(this.current(n)) await this.failure(error,n,false); }
     finally { if(this.current(n)) this.set({busy:false}); }
@@ -58,11 +78,27 @@ export class AgentSession {
     if (command.kind==='confirmations' && ![view.pendingConfirmation,...(view.pendingProposals ?? [])].some(p=>p!==null && JSON.stringify(command.pending)===JSON.stringify(p))) return false;
     if (command.kind==='messages' && (!command.message.trim() || new TextEncoder().encode(command.message).length>4096)) return false;
     const n=++this.sequence;
-    this.set({busy:true,error:'',history:[...this.state.history,{role:'user',text:command.kind==='messages' ? command.message : command.kind==='selections' ? 'Chọn kết quả này' : confirmationLabel(command.pending.confirmationType)}]});
-    try { const result=await this.transport(this.token,view.conversationId,view.revision,command); if(this.current(n) && !this.accept(result,true)) this.set({needsReload:true,error:'Phản hồi cũ đã được bỏ qua. Hãy tải lại trạng thái.'}); }
-    catch(error) { if(this.current(n)) await this.failure(error,n,true); }
+    this.set({busy:true,error:'',retry:null,history:[...this.state.history,{role:'user',text:command.kind==='messages' ? command.message : command.kind==='selections' ? 'Chọn kết quả này' : confirmationLabel(command.pending.confirmationType)}]});
+    try {
+      const result=await this.transport(this.token,view.conversationId,view.revision,command);
+      if(this.current(n)) {
+        if(!this.accept(result,true)) this.set({needsReload:true,error:'Phản hồi cũ đã được bỏ qua. Hãy tải lại trạng thái.'});
+        else if(command.kind==='messages' && result.retryable) this.set({retry:command.message});
+      }
+    }
+    catch(error) { if(this.current(n)) await this.failure(error,n,true,command.kind==='messages' ? command.message : null); }
     finally { if(this.current(n)) this.set({busy:false}); }
     return this.current(n);
+  }
+  /**
+   * User-initiated only: sends the last message again, once, with the CURRENT revision. Cleared before dispatch, so a
+   * double click cannot send twice; a new retryable failure offers the button again for another explicit click.
+   */
+  async retry() {
+    const message=this.state.retry;
+    if (!message || this.state.busy || this.state.needsReload || this.disposed) return false;
+    this.set({retry:null});
+    return this.send({kind:'messages',message});
   }
   async reload() {
     if (!this.state.conversation || this.state.busy || this.state.denied || this.disposed) return;
@@ -76,12 +112,13 @@ export class AgentSession {
     const v=await this.transport(this.token,id);
     if(this.current(n) && !this.accept(v,false)) this.set({needsReload:true,error:'Trạng thái tải về đã cũ. Hãy tải lại.'});
   }
-  private async failure(value: unknown,n: number,recover: boolean) {
+  private async failure(value: unknown,n: number,recover: boolean,message: string | null = null) {
     const error=value instanceof ApiRequestError ? value : new ApiRequestError(0,'NETWORK','');
     if(error.code==='REQUEST_SUPERSEDED') return;
     const terminal=[401,403,404].includes(error.status);
     this.set({error:agentErrorMessage(error),needsReload:!terminal && !!this.state.conversation,
       denied:error.status===401 || error.status===403,expired:error.status===404,
+      retry:!terminal && message && error instanceof AgentRequestError && error.retryable ? message : null,
       ...(terminal ? {conversation:null,history:[]} : {})});
     if(recover && !terminal) {
       try { await this.load(n); } catch(next) { if(this.current(n)) await this.failure(next,n,false); }
