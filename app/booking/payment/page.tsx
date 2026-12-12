@@ -230,21 +230,19 @@ export default function PaymentPage() {
     setLoading(true);
     setError(null);
     setSuccessMessage(null);
-    let navigating = false;
     try {
       if (paymentMethod === "hotel") {
         await bookingApi.createPayment(bookingId, displayTotalPrice, "HOTEL");
         router.push(`/booking/payment/hotel-confirm?bookingId=${bookingId}`);
       } else {
         const resp = await bookingApi.initVnPay(bookingId);
-        navigating = true;
         setRedirecting(true);
         window.location.href = resp.redirectUrl;
       }
     } catch (err: unknown) {
       setError(vnPayInitMessage(err, "Thanh toán thất bại"));
     } finally {
-      if (!navigating) setLoading(false);
+      setLoading(false);
     }
   };
 

@@ -87,3 +87,12 @@ test('refund pending replaces the generic paid-reservation message and blocks a 
   assert.equal(paidReservationMessage({ ...booking, status: 'CANCELLED' }), REFUND_PENDING_MESSAGE);
   assert.equal(canStartPayment(booking), false);
 });
+
+
+test('a completed payment on a refund-pending booking shows the refund message, even when cancelled', () => {
+  for (const status of ['CANCELLED', 'PENDING_PAYMENT', 'CONFIRMED']) {
+    const outcome = paymentOutcome('COMPLETED', status, 'V1_REFUND_PENDING');
+    assert.equal(outcome.status, 'pending');
+    assert.equal(outcome.message, REFUND_PENDING_MESSAGE);
+  }
+});

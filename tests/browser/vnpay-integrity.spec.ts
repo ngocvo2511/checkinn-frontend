@@ -74,6 +74,9 @@ test('the pay button stays disabled after a redirect URL is returned', async ({ 
   await pay.click();
   await expect(pay).toBeDisabled();
   await expect(pay).toHaveText('Đang xử lý...');
+  await page.evaluate(() => window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })));
+  await expect(pay).toBeEnabled();
+  await expect(pay).toHaveText('Xác nhận thanh toán');
 });
 
 test('VNPay is disabled below three minutes of hold and HOLD_TOO_SHORT shows the guest message', async ({ page }) => {

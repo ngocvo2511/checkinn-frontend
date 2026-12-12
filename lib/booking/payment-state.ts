@@ -30,6 +30,7 @@ export function paymentOutcome(paymentStatus: string, bookingStatus?: string, pa
   status: 'pending' | 'success' | 'failed'; message: string;
 } {
   if (paymentStatus === 'COMPLETED') {
+    if (paidReservationStatus === 'V1_REFUND_PENDING') return {status:'pending',message:REFUND_PENDING_MESSAGE};
     if (paidReservationStatus === 'V1_REVIEW_REQUIRED') return {status:'pending',message:'Đã ghi nhận thanh toán. Đơn cần được đối soát; vui lòng không thanh toán lại.'};
     if (paidReservationStatus === 'V1_PENDING' && bookingStatus !== 'CANCELLED') return {status:'pending',message:'Đã ghi nhận thanh toán. Đang kiểm tra xác nhận phòng; vui lòng không thanh toán lại.'};
     if (['CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT'].includes(bookingStatus ?? '')) {
