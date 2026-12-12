@@ -21,6 +21,18 @@ export interface AgentConversation {
   results: AgentCard[]; requiredActions: string[]; disclosures: string[]; errors: string[]; ingressGeneration: number | null;
   /** Added in hybrid NLU; absent from older backends. */
   pendingProposals?: PendingProposal[];
+  /**
+   * Phase 6A: the same message may be sent again by the user (never automatically). Absent from older backends;
+   * normalized to false then.
+   */
+  retryable: boolean;
+}
+/** Agent error with the envelope's retryable advice (false when absent or not a boolean: older backends, Gateway errors). */
+export class AgentRequestError extends ApiRequestError {
+  readonly retryable: boolean;
+  constructor(status: number, code: string, message: string, retryable: boolean, requestId?: string) {
+    super(status, code, message, requestId); this.name = 'AgentRequestError'; this.retryable = retryable;
+  }
 }
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every(x => typeof x === 'string');
@@ -45,7 +57,8 @@ export function parseConversation(value: unknown): AgentConversation {
     || typeof value.status !== 'string' || !nullableText(value.outcome) || !nullableText(value.message)
     || !(value.criteria === null || object(value.criteria)) || !(value.selection === null || object(value.selection))
     || !nullableText(value.pendingClarification) || ![value.missingCriteria,value.requiredActions,value.disclosures,value.errors].every(strings)
-    || !(value.ingressGeneration === null || integer(value.ingressGeneration)) || !Array.isArray(value.results)) return invalid();
+    || !(value.ingressGeneration === null || integer(value.ingressGeneration)) || !Array.isArray(value.results)
+    || !(value.retryable === undefined || typeof value.retryable === 'boolean')) return invalid();
   const pending = value.pendingConfirmation;
   if (pending !== null && (!object(pending) || pending.confirmationType !== 'OCCUPANCY'
     || !integer(pending.adults) || pending.adults < 1 || pending.adults > 40
@@ -60,7 +73,7 @@ export function parseConversation(value: unknown): AgentConversation {
       || !numberFields.every(k => card[k] == null || (typeof card[k] === 'number' && Number.isFinite(card[k]) && card[k] >= 0))
       || !(card.available == null || typeof card.available === 'boolean')) return invalid();
   }
-  return value as unknown as AgentConversation;
+  return { ...(value as unknown as AgentConversation), retryable: value.retryable === true };
 }
 export type AgentCommand = { kind: 'messages'; message: string } | { kind: 'selections'; reference: string }
   | { kind: 'confirmations'; pending: PendingOccupancy | PendingProposal };
@@ -84,9 +97,12 @@ export async function agentRequest(token: string, id?: string, revision?: number
   // Gateway allows 45s for authentication, handoff and the bounded 30s turn.
   }, 50000);
   if (!response.ok) {
+    // Read retryable from a copy: responseError consumes the body. Only a literal true counts.
+    let retryable = false;
+    try { const envelope: unknown = await response.clone().json(); retryable = object(envelope) && envelope.retryable === true; } catch { /* non-JSON or unreadable: false */ }
     const error = await responseError(response);
-    // Use only code/status from the envelope, never upstream prose.
-    throw new ApiRequestError(error.status,error.code,'Không thể xử lý yêu cầu trợ lý.');
+    // Use only code/status/retryable from the envelope, never upstream prose.
+    throw new AgentRequestError(error.status,error.code,'Không thể xử lý yêu cầu trợ lý.',retryable,error.requestId);
   }
   let value: unknown;
   try { value = await response.json(); } catch (error) {

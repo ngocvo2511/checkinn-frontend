@@ -82,3 +82,76 @@ test('hybrid NLU: only the exact current proposal may be confirmed, with exact D
   assert.ok(calls.every(c=>c.url.endsWith(`/${id}/confirmations`)));
  }finally{global.fetch=original;}
 });
+// Phase 6A: retryable advice, distinct messages and the explicit "Thử lại" action.
+import {agentErrorMessage,agentViewNotice,AGENT_BUSY_MESSAGE,AGENT_DISABLED_MESSAGE} from '../lib/agent-session.ts';
+import {AgentRequestError} from '../lib/api/agent.ts';
+test('phase 6A: retryable is optional, typed and normalized',()=>{
+ assert.equal(parseConversation(view()).retryable,false);
+ assert.equal(parseConversation(view(0,{retryable:true})).retryable,true);
+ assert.equal(parseConversation(view(0,{retryable:false})).retryable,false);
+ for(const retryable of ['true',1,null,{}])assert.throws(()=>parseConversation(view(0,{retryable})));
+});
+test('phase 6A: error envelope retryable is read only when literally true',async()=>{
+ const original=global.fetch;
+ try{
+  for(const [body,expected] of [[{code:'UNAVAILABLE',retryable:true},true],[{code:'UNAVAILABLE'},false],[{code:'UNAVAILABLE',retryable:'true'},false],['not json',false]]){
+   global.fetch=async()=>new Response(typeof body==='string'?body:JSON.stringify(body),{status:503});
+   await assert.rejects(agentRequest('t'),e=>e instanceof AgentRequestError && e.status===503 && e.retryable===expected && !e.message.includes('UNAVAILABLE'));
+  }
+ }finally{global.fetch=original;}
+});
+test('phase 6A: messages separate busy, disabled and keep the existing copy',()=>{
+ const err=(status,code,retryable=false)=>new AgentRequestError(status,code,'',retryable);
+ assert.equal(agentErrorMessage(err(503,'AGENT_DISABLED')),AGENT_DISABLED_MESSAGE);
+ for(const [status,code] of [[409,'SESSION_BUSY'],[503,'CAPACITY_EXHAUSTED'],[503,'DEPENDENCY_UNAVAILABLE'],[503,'UNAVAILABLE']])assert.equal(agentErrorMessage(err(status,code,true)),AGENT_BUSY_MESSAGE);
+ assert.notEqual(AGENT_DISABLED_MESSAGE,AGENT_BUSY_MESSAGE);
+ // Older backend (no retryable): unchanged 503 copy.
+ assert.equal(agentErrorMessage(new ApiRequestError(503,'UNAVAILABLE','')),'Trợ lý đang tắt hoặc dịch vụ chưa sẵn sàng. Vui lòng thử lại sau.');
+ const unchanged={401:'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',403:'Tài khoản không có quyền dùng trợ lý.',404:'Cuộc trò chuyện đã hết hạn hoặc không còn tồn tại. Hãy bắt đầu phiên mới.',429:'Có quá nhiều yêu cầu. Hãy chờ rồi thử lại có chủ đích.'};
+ for(const [status,text] of Object.entries(unchanged))assert.equal(agentErrorMessage(err(Number(status),'X',true)),text);
+ assert.match(agentErrorMessage(err(409,'SELECTION_NOT_ADMITTED')),/^Lựa chọn đã hết hạn/);
+ assert.equal(agentErrorMessage(err(409,'CONFIRMATION_NOT_ADMITTED')),'Thông tin cần xác nhận đã thay đổi. Hãy xem trạng thái mới.');
+});
+test('phase 6A: turn notices separate (b) data, (a) busy and (c) clarification; (b) is not an empty result',()=>{
+ const data=agentViewNotice(view(1,{status:'READ_UNAVAILABLE',outcome:'UNAVAILABLE',errors:['DEPENDENCY_UNAVAILABLE'],retryable:true}));
+ assert.equal(data.kind,'DATA');assert.match(data.text,/không phải kết quả trống/);assert.doesNotMatch(data.text,/Không có kết quả phù hợp/);
+ assert.equal(agentViewNotice(view(1,{status:'GROUNDED',outcome:'PARTIAL',errors:['TOOL_TIMEOUT'],retryable:true})).kind,'DATA');
+ assert.equal(agentViewNotice(view(1,{status:'MODEL_TIMEOUT',outcome:'UNAVAILABLE',errors:['UNAVAILABLE'],retryable:true})).kind,'BUSY');
+ assert.equal(agentViewNotice(view(1,{status:'GROUNDING_REJECTED',outcome:'UNAVAILABLE',errors:['UNVERIFIED_CLAIM'],retryable:false})).kind,'UNVERIFIED');
+ assert.equal(agentViewNotice(view(1,{status:'NEED_DATES',outcome:'CLARIFICATION',message:'Bạn muốn nhận phòng ngày nào?'})),null);
+ assert.equal(agentViewNotice(view(1,{status:'GROUNDED',outcome:'EMPTY'})),null);
+ // Older backend: READ_UNAVAILABLE still gets the (b) notice from its status.
+ assert.equal(agentViewNotice(parseConversation(view(1,{status:'READ_UNAVAILABLE',outcome:'UNAVAILABLE',errors:['UNAVAILABLE']}))).kind,'DATA');
+});
+test('phase 6A: retryable turn offers Thử lại; nothing is sent until clicked, then exactly once with the current revision',async()=>{
+ const calls=[];
+ const s=new AgentSession('t',async(t,i,r,c)=>{calls.push({kind:c?.kind||(i?'GET':'CREATE'),revision:r,message:c?.message});
+  if(!c)return view(0);return calls.length===2?view(1,{status:'READ_UNAVAILABLE',outcome:'UNAVAILABLE',errors:['DEPENDENCY_UNAVAILABLE'],retryable:true}):view(2,{status:'GROUNDED',outcome:'ANSWER'});});
+ await s.start();await s.send({kind:'messages',message:'Tìm khách sạn ở Đà Lạt'});
+ await new Promise(r=>setTimeout(r,50));
+ assert.deepEqual(calls.map(c=>c.kind),['CREATE','messages']);assert.equal(s.snapshot().retry,'Tìm khách sạn ở Đà Lạt');
+ const first=s.retry(),second=s.retry();assert.equal(await second,false);await first;
+ assert.deepEqual(calls.map(c=>c.kind),['CREATE','messages','messages']);
+ assert.equal(calls[2].message,'Tìm khách sạn ở Đà Lạt');assert.equal(calls[2].revision,1);
+ assert.equal(s.snapshot().retry,null);assert.equal(await s.retry(),false);assert.equal(calls.length,3);
+});
+test('phase 6A: retryable error recovers with GET only and offers one explicit retry; non-retryable offers none',async()=>{
+ for(const retryable of [true,false]){
+  const calls=[];let failed=false;
+  const s=new AgentSession('t',async(t,i,r,c)=>{calls.push({kind:c?.kind||(i?'GET':'CREATE'),revision:r});
+   if(c&&!failed){failed=true;throw new AgentRequestError(503,'UNAVAILABLE','',retryable);}return view(c?4:i?3:0);});
+  await s.start();await s.send({kind:'messages',message:'x'});
+  assert.deepEqual(calls.map(c=>c.kind),['CREATE','messages','GET']);
+  assert.equal(s.snapshot().error,retryable?AGENT_BUSY_MESSAGE:'Trợ lý đang tắt hoặc dịch vụ chưa sẵn sàng. Vui lòng thử lại sau.');
+  assert.equal(s.snapshot().retry,retryable?'x':null);
+  assert.equal(await s.retry(),retryable);
+  assert.equal(calls.length,retryable?4:3);
+  if(retryable)assert.equal(calls[3].revision,3);
+ }
+});
+test('phase 6A: AGENT_DISABLED and terminal errors never offer a retry',async()=>{
+ for(const [status,code] of [[503,'AGENT_DISABLED'],[401,'UNAUTHORIZED'],[404,'NOT_FOUND']]){
+  const s=new AgentSession('t',async(t,i,r,c)=>{if(c)throw new AgentRequestError(status,code,'',code!=='AGENT_DISABLED' && status!==401 && status!==404);return view(0);});
+  await s.start();await s.send({kind:'messages',message:'x'});assert.equal(s.snapshot().retry,null,code);
+ }
+});
