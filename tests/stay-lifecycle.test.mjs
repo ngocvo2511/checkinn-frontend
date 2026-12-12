@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hostActions, vietnamToday, canGuestCancel, cancelErrorMessage, statusChangeErrorMessage, freeCancellationLabel, CANCEL_PAST_DEADLINE_MESSAGE } from '../lib/booking/stay-lifecycle.ts';
+import { hostActions, vietnamToday, canGuestCancel, canCancelAs, cancelErrorMessage, statusChangeErrorMessage, freeCancellationLabel, CANCEL_PAST_DEADLINE_MESSAGE } from '../lib/booking/stay-lifecycle.ts';
 
 const at = iso => new Date(iso);
 const booking = (status, checkInDate, checkOutDate, extra = {}) => ({ status, checkInDate, checkOutDate, ...extra });
@@ -44,7 +44,8 @@ test('guest cancellation statuses', () => {
 
 test('error messages', () => {
   assert.equal(cancelErrorMessage({ status: 409, message: 'x' }), CANCEL_PAST_DEADLINE_MESSAGE);
-  assert.equal(cancelErrorMessage({ status: 403, message: 'Forbidden' }), 'Không thể hủy đặt phòng lúc này. Vui lòng thử lại.');
+  assert.equal(cancelErrorMessage({ status: 403, message: 'Forbidden' }), 'Bạn không có quyền hủy đặt phòng này.');
+  assert.equal(cancelErrorMessage({ status: 422 }), 'Không thể hủy đặt phòng lúc này. Vui lòng thử lại.');
   for (const status of [0, 401, 503]) assert.equal(cancelErrorMessage({ status, message: 'Thông báo' }), 'Thông báo');
   assert.equal(cancelErrorMessage({ status: 400, message: 'Booking cannot be cancelled in its current state' }), 'Không thể hủy đơn ở trạng thái hiện tại');
   assert.match(statusChangeErrorMessage({ code: 'BEFORE_ARRIVAL', message: 'x' }, 'f'), /Chưa đến ngày nhận phòng/);
@@ -59,4 +60,12 @@ test('free cancellation label', () => {
   assert.match(freeCancellationLabel('2026-12-12T05:00:00Z', { status: 'PENDING', paidAmount: 5 }), /Hủy miễn phí/);
   assert.match(freeCancellationLabel('2026-12-12T05:00:00Z', { status: 'CONFIRMED', paidAmount: 0 }), /Hủy miễn phí/);
   assert.match(freeCancellationLabel('2026-12-12T05:00:00Z'), /^Hủy miễn phí trước .*12\/12\/2026/);
+});
+
+test('only the guest or an admin sees the cancel control', () => {
+  assert.equal(canCancelAs({ userId: 'u1', role: 'CUSTOMER' }, { userId: 'u1' }), true);
+  assert.equal(canCancelAs({ userId: 'u2', role: 'OWNER' }, { userId: 'u1' }), false);
+  assert.equal(canCancelAs({ userId: 'u2', role: 'ADMIN' }, { userId: 'u1' }), true);
+  assert.equal(canCancelAs(null, { userId: 'u1' }), false);
+  assert.equal(canCancelAs({ userId: 'u1', role: 'CUSTOMER' }, {}), false);
 });

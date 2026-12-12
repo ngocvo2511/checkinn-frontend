@@ -35,15 +35,23 @@ export function hostActions(
   return [];
 }
 
+export function canCancelAs(viewer: { userId?: string | number | null; role?: string | null } | null, booking: { userId?: string | null }): boolean {
+  if (!viewer) return false;
+  if (viewer.role === 'ADMIN') return true;
+  return viewer.userId != null && booking.userId != null && String(viewer.userId) === String(booking.userId);
+}
+
 export function canGuestCancel(status: string): boolean {
   return CANCELLABLE_STATUSES.includes(status);
 }
 
+export const CANCEL_FORBIDDEN_MESSAGE = 'Bạn không có quyền hủy đặt phòng này.';
 export const CANCEL_INVALID_STATE_MESSAGE = 'Không thể hủy đơn ở trạng thái hiện tại';
 
 export function cancelErrorMessage(error: unknown, fallback = 'Không thể hủy đặt phòng lúc này. Vui lòng thử lại.'): string {
   if (error !== null && typeof error === 'object' && 'status' in error) {
     if (error.status === 409) return CANCEL_PAST_DEADLINE_MESSAGE;
+    if (error.status === 403) return CANCEL_FORBIDDEN_MESSAGE;
     if (error.status === 400) return CANCEL_INVALID_STATE_MESSAGE;
     const passthrough = error.status === 0 || error.status === 401 || (typeof error.status === 'number' && error.status >= 500);
     if (passthrough && 'message' in error && typeof error.message === 'string' && error.message) return error.message;
