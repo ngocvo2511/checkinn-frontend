@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { bookingAttempt, createWithBusyRetry, createWithRetiredKeyRetry, type BookingAttempt } from "@/lib/booking/creation-command";
-import { stayNights, stayProblem, STAY_PROBLEM_MESSAGES } from "@/lib/booking/stay-validation";
+import { bookableNights, stayProblem, STAY_PROBLEM_MESSAGES } from "@/lib/booking/stay-validation";
 import { Ban, CheckCircle2, Info, MinusCircle } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -115,7 +115,7 @@ export default function BookingPage() {
   const basePrice = Number(roomPrice);
   const taxAndFees = 0;
   const subtotalPerRoom = basePrice;
-  const nights = useMemo(() => stayNights(checkIn, checkOut), [checkIn, checkOut]);
+  const nights = useMemo(() => bookableNights(checkIn, checkOut), [checkIn, checkOut]);
   const totalPrice = subtotalPerRoom * quantity * nights;
   
   const pointsQuote = usePointsQuote(String(authUser?.userId || user?.userId || ''), totalPrice, problem ? 0 : pointsToUse);

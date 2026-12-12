@@ -1,18 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {stayNights,stayProblem,roomStayCheck} from '../lib/booking/stay-validation.ts';
+import {bookableNights,stayProblem,roomStayCheck} from '../lib/booking/stay-validation.ts';
 import {createWithRetiredKeyRetry,KEY_RETIRED_MESSAGE} from '../lib/booking/creation-command.ts';
 import {ApiRequestError} from '../lib/api/request-error.ts';
 
 const retired=()=>new ApiRequestError(409,'IDEMPOTENCY_KEY_RETIRED','x');
 
 test('nights are whole days between valid date-only strings and zero otherwise',()=>{
- assert.equal(stayNights('2027-01-01','2027-01-03'),2);
- for(const [a,b] of [['','2027-01-03'],['2027-01-03','2027-01-03'],['2027-01-04','2027-01-03'],['2027-02-30','2027-03-02'],['x','y']])assert.equal(stayNights(a,b),0);
+ assert.equal(bookableNights('2999-01-01','2999-01-03'),2);
+ assert.equal(bookableNights('2000-01-01','2000-01-03'),0);
+ for(const [a,b] of [['','2999-01-03'],['2999-01-03','2999-01-03'],['2999-01-04','2999-01-03'],['2999-02-30','2999-03-02'],['x','y']])assert.equal(bookableNights(a,b),0);
 });
 
 test('stay problems cover dates, quantity and party',()=>{
- const ok={checkIn:'2027-01-01',checkOut:'2027-01-02',quantity:'1',adults:'2',children:'0'};
+ const ok={checkIn:'2999-01-01',checkOut:'2999-01-02',quantity:'1',adults:'2',children:'0'};
  assert.equal(stayProblem(ok),null);
  assert.equal(stayProblem({...ok,checkIn:null}),'DATES');
  assert.equal(stayProblem({...ok,quantity:'0'}),'QUANTITY');
@@ -26,6 +27,7 @@ test('room stay check caps by free rooms and capacity',()=>{
  assert.equal(roomStayCheck({...base,freeRooms:0}).message,'Hết phòng');
  assert.equal(roomStayCheck({...base,quantity:3}).maxQuantity,2);
  assert.equal(roomStayCheck({...base,adults:5}).ok,false);
+ assert.equal(roomStayCheck({...base,capacity:{adults:2,children:0},adults:1,children:1}).ok,false);
  assert.equal(roomStayCheck({...base,adults:2,children:1}).ok,true);
  assert.equal(roomStayCheck({...base,nights:0}).ok,false);
 });

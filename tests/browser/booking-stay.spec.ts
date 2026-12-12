@@ -79,7 +79,7 @@ test('a second retired answer shows an error and the next manual attempt uses an
   expect(new Set(keys).size).toBe(3);
 });
 
-for (const [name, query] of [['missing dates', {}], ['checkout not after checkin', { checkIn: day(10), checkOut: day(10) }], ['malformed dates', { checkIn: 'abc', checkOut: day(11) }]] as const) {
+for (const [name, query] of [['missing dates', {}], ['checkout not after checkin', { checkIn: day(10), checkOut: day(10) }], ['malformed dates', { checkIn: 'abc', checkOut: day(11) }], ['past check-in', { checkIn: day(-3), checkOut: day(-1) }]] as const) {
   test(`booking with ${name} shows no price, disables submit and links back with the picker open`, async ({ page }) => {
     const keys: string[] = [];
     await mockBooking(page, [], keys);
@@ -168,4 +168,23 @@ test('pickDates opens the date picker on the hotel page', async ({ page }) => {
   await mockHotel(page, 3);
   await page.goto(`/hotel/${hotelId}?pickDates=1`);
   await expect(page.locator('.react-datepicker').first()).toBeVisible();
+});
+
+test('a child beyond the room child capacity is refused even when adult beds would fit', async ({ page }) => {
+  await signIn(page);
+  await mockHotel(page, 3, { adults: 2, children: 0 });
+  await page.goto(stayUrl('&adults=1&children=1&rooms=1'));
+  await expect(page.getByText('Số khách vượt quá sức chứa của phòng đã chọn')).toBeVisible();
+  await expect(choose(page)).toBeDisabled();
+});
+
+test('past dates on the hotel page disable Chọn without calling availability', async ({ page }) => {
+  await signIn(page);
+  await mockHotel(page, 3);
+  let checks = 0;
+  await page.route('**/api/v1/availability/check*', route => { checks++; return route.fallback(); });
+  await page.goto(`/hotel/${hotelId}?checkIn=${day(-3)}&checkOut=${day(-1)}`);
+  await expect(choose(page)).toBeDisabled();
+  await expect(page.getByTestId('room-availability')).toHaveText('Chọn ngày để xem phòng trống');
+  expect(checks).toBe(0);
 });

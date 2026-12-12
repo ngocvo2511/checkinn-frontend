@@ -18,7 +18,7 @@ import { reviewApi } from "@/lib/api/reviews";
 import { authApi } from "@/lib/api/auth";
 import { useAuth } from "@/hooks/useAuth";
 import { useRoomAvailability } from "@/hooks/useRoomAvailability";
-import { roomStayCheck, stayNights } from "@/lib/booking/stay-validation";
+import { roomStayCheck, bookableNights } from "@/lib/booking/stay-validation";
 import { CustomerOnlyRoute } from "@/components/CustomerOnlyRoute";
 
 const MIN_PASSWORD_LENGTH = 12;
@@ -105,7 +105,7 @@ export default function HotelDetailPage() {
   const children = searchParams.get("children") || "0";
   const rooms = searchParams.get("rooms") || "1";
   const openDatePicker = searchParams.get("pickDates") === "1";
-  const nights = stayNights(checkIn, checkOut);
+  const nights = bookableNights(checkIn, checkOut);
   const [quantity, setQuantity] = useState(() => Math.max(1, Math.trunc(Number(rooms)) || 1));
 
   const sectionList = useMemo(
