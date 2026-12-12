@@ -127,12 +127,13 @@ test('unchanged submit on an approved hotel sends no request',async({page})=>{
  await expect(page.getByText('Bạn chưa thay đổi thông tin hoặc giấy tờ nào')).toBeVisible();
  expect(proposals).toBe(0);
 });
-test('failed proposal keeps the documents and reloads the hotel on LEGAL_CHANGE_REVIEW_REQUIRED',async({page})=>{
- await login(page,'OWNER');let previews=0;
+test('a stale PENDING status that gets LEGAL_CHANGE_REVIEW_REQUIRED reloads the hotel and the next submit proposes a change',async({page})=>{
+ await login(page,'OWNER');let previews=0,puts=0,proposals=0;
  await mock(page,(u,m,route)=>{
-  if(u.pathname.endsWith('/preview')){previews++;route.fulfill({headers:cors,json:hotel});return true;}
+  if(u.pathname.endsWith('/preview')){previews++;route.fulfill({headers:cors,json:{...hotel,approvedStatus:previews===1?'PENDING':'APPROVED'}});return true;}
   if(u.pathname.endsWith('/documents')){route.fulfill({headers:cors,json:docs});return true;}
-  if(u.pathname.endsWith(`/hotels/${hotelId}/legal-changes`)){if(m==='POST'){route.fulfill({status:409,headers:cors,json:{code:'LEGAL_CHANGE_REVIEW_REQUIRED',message:'review'}});return true;}route.fulfill({headers:cors,json:[]});return true;}
+  if(u.pathname.endsWith(`/hotels/${hotelId}/legal-changes`)){if(m==='POST'){proposals++;route.fulfill({headers:cors,json:change()});return true;}route.fulfill({headers:cors,json:[]});return true;}
+  if(u.pathname.endsWith('/'+hotelId)&&m==='PUT'){puts++;route.fulfill({status:409,headers:cors,json:{code:'LEGAL_CHANGE_REVIEW_REQUIRED',message:'review'}});return true;}
   return false;
  });
  await page.goto('/host/hotels/'+hotelId);
@@ -141,8 +142,44 @@ test('failed proposal keeps the documents and reloads the hotel on LEGAL_CHANGE_
  await page.locator('form input[type="text"]').first().fill('BL-CHANGED');
  await page.getByRole('button',{name:'Lưu giấy tờ',exact:true}).click();
  await expect.poll(()=>previews).toBe(2);
+ await expect(page.getByText('Trạng thái khách sạn đã thay đổi')).toBeVisible();
  await expect(page.getByText('Không thể xác nhận hồ sơ sau cập nhật')).toHaveCount(0);
  await expect(section.getByText('BL-OLD')).toBeVisible();
+ await page.locator('form input[type="text"]').first().fill('BL-CHANGED');
+ await page.getByRole('button',{name:'Lưu giấy tờ',exact:true}).click();
+ await expect.poll(()=>proposals).toBe(1);expect(puts).toBe(1);
+});
+test('a proposal rejected with 409 because the hotel is no longer approved reloads and keeps documents',async({page})=>{
+ await login(page,'OWNER');let previews=0;
+ await mock(page,(u,m,route)=>{
+  if(u.pathname.endsWith('/preview')){previews++;route.fulfill({headers:cors,json:hotel});return true;}
+  if(u.pathname.endsWith('/documents')){route.fulfill({headers:cors,json:docs});return true;}
+  if(u.pathname.endsWith(`/hotels/${hotelId}/legal-changes`)){if(m==='POST'){route.fulfill({status:409,headers:cors,json:{message:'not approved'}});return true;}route.fulfill({headers:cors,json:[]});return true;}
+  return false;
+ });
+ await page.goto('/host/hotels/'+hotelId);
+ const section=page.locator('#documents');
+ await section.getByRole('button',{name:'Chỉnh sửa'}).click();
+ await page.locator('form input[type="text"]').first().fill('BL-CHANGED');
+ await page.getByRole('button',{name:'Lưu giấy tờ',exact:true}).click();
+ await expect.poll(()=>previews).toBe(2);
+ await expect(page.getByText('yêu cầu chưa được gửi')).toBeVisible();
+ await expect(section.getByText('BL-OLD')).toBeVisible();
+});
+test('emptying an approved value is refused without a request',async({page})=>{
+ await login(page,'OWNER');let proposals=0;
+ await mock(page,(u,m,route)=>{
+  if(u.pathname.endsWith('/preview')){route.fulfill({headers:cors,json:hotel});return true;}
+  if(u.pathname.endsWith('/documents')){route.fulfill({headers:cors,json:docs});return true;}
+  if(u.pathname.endsWith(`/hotels/${hotelId}/legal-changes`)){if(m==='POST')proposals++;route.fulfill({headers:cors,json:[]});return true;}
+  return false;
+ });
+ await page.goto('/host/hotels/'+hotelId);
+ await page.locator('#documents').getByRole('button',{name:'Chỉnh sửa'}).click();
+ await page.locator('form input[type="text"]').nth(2).fill('');
+ await page.getByRole('button',{name:'Lưu giấy tờ',exact:true}).click();
+ await expect(page.getByText('Không thể xóa trống thông tin đã được duyệt')).toBeVisible();
+ expect(proposals).toBe(0);
 });
 test('a non-approved hotel still uses the direct update and documents path',async({page})=>{
  await login(page,'OWNER');let puts=0,proposals=0;

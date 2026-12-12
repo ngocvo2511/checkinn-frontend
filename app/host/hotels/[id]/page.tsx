@@ -15,6 +15,7 @@ import { useParams, useRouter } from "next/navigation";
 import {VerificationDocumentBoundary} from '@/components/VerificationDocumentBoundary';
 import HostMenu from "@/components/host/menu/HostMenu";
 import { ApiRequestError } from "@/lib/api/request-error";
+import { DocumentApiError } from "@/lib/api/hotel-documents";
 import { hotelApi, type City, Hotel as ApiHotel, RoomType, MediaAsset, HotelVerificationDocuments, LegalChange } from "@/lib/api/hotels";
 import NotificationModal, { useNotificationModal } from "@/components/NotificationModal";
 
@@ -770,6 +771,13 @@ export default function HostHotelDetailPage() {
     }
   };
 
+  const recoverFromStatusChange = async (message: string) => {
+    const token = getAccessToken();
+    if (token && hotel) await hotelApi.getHotelPreview(hotel.id, token).then(setHotel, () => undefined);
+    await loadVerificationDocuments();
+    setDocError(message);
+  };
+
   const handleSaveDocuments = async (e: React.FormEvent) => {
     e.preventDefault();
     if(contentWritePending.current)return;
@@ -777,6 +785,7 @@ export default function HostHotelDetailPage() {
     setDocSaving(true);
     setDocError(null);
 
+    let numbersSaved = false;
     try {
       const token = getAccessToken();
       if (!token) throw new Error('Vui lòng đăng nhập để xem khách sạn.');
@@ -790,6 +799,11 @@ export default function HostHotelDetailPage() {
           ownerIdentityFront: newOwnerIdentityFrontFile, ownerIdentityBack: newOwnerIdentityBackFile };
         const hasFile = Object.values(files).some(Boolean);
         const unchanged = (Object.keys(form) as (keyof typeof form)[]).every(k => form[k] === (verificationDocs?.[k] || ''));
+        const keys = Object.keys(form) as (keyof typeof form)[];
+        if (keys.some(k => !form[k] && !!verificationDocs?.[k])) {
+          setDocError('Không thể xóa trống thông tin đã được duyệt. Hãy liên hệ quản trị viên để gỡ bỏ giá trị.');
+          return;
+        }
         if (!hasFile && unchanged) {
           setDocError('Bạn chưa thay đổi thông tin hoặc giấy tờ nào để gửi yêu cầu.');
           return;
@@ -800,9 +814,8 @@ export default function HostHotelDetailPage() {
         try {
           await hotelApi.proposeLegalChange(hotel.id, request);
         } catch (err: unknown) {
-          if (err instanceof ApiRequestError && err.code === 'LEGAL_CHANGE_REVIEW_REQUIRED') {
-            await hotelApi.getHotelPreview(hotel.id, token).then(setHotel, () => undefined);
-            setDocError('Trạng thái khách sạn đã thay đổi. Vui lòng kiểm tra lại và gửi lại.');
+          if (err instanceof ApiRequestError && err.status === 409) {
+            await recoverFromStatusChange('Trạng thái khách sạn đã thay đổi nên yêu cầu chưa được gửi. Vui lòng kiểm tra lại và gửi lại.');
           } else {
             setDocError(errorMessage(err) || 'Không thể gửi yêu cầu thay đổi giấy tờ.');
           }
@@ -833,6 +846,7 @@ export default function HostHotelDetailPage() {
         ownerIdentityNumber: docForm.ownerIdentityNumber.trim(),
       });
 
+      numbersSaved = true;
       // 2. Upload files if any selected
       if (newBusinessLicenseFile || newOperationLicenseFile || newOwnerIdentityFrontFile || newOwnerIdentityBackFile) {
         const formData = new FormData();
@@ -861,6 +875,14 @@ export default function HostHotelDetailPage() {
       setHotel(updatedHotel);
       await loadVerificationDocuments();
     } catch (err: unknown) {
+      const reviewRequired = (err instanceof ApiRequestError && err.code === 'LEGAL_CHANGE_REVIEW_REQUIRED')
+        || (numbersSaved && err instanceof DocumentApiError && err.status === 409);
+      if (reviewRequired) {
+        await recoverFromStatusChange(numbersSaved
+          ? 'Trạng thái khách sạn đã thay đổi: số liệu đã lưu nhưng tệp chưa được lưu. Vui lòng gửi lại tệp.'
+          : 'Trạng thái khách sạn đã thay đổi nên chưa có gì được lưu. Vui lòng kiểm tra lại và gửi lại.');
+        return;
+      }
       setVerificationDocs(null);
       setVerificationDocsError('Không thể xác nhận hồ sơ sau cập nhật. Vui lòng tải lại.');
       setDocError(errorMessage(err) || 'Có lỗi xảy ra khi cập nhật tài liệu.');
