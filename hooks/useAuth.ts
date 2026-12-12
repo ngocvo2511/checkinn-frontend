@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { ApiRequestError } from '@/lib/api/request-error';
 import { authApi } from '@/lib/api/auth';
 import { authUser, readAuth, storeAuth, type AuthUser } from '@/lib/auth/session';
 import { clearLegacyKeys, clearSession, readToken, writeSession, AUTH_CHANGED } from '@/lib/auth/token-store';
@@ -6,6 +7,7 @@ import { rescheduleSessionRefresh, startSessionRefresh, stopSessionRefresh } fro
 
 // A token refresh re-announces the same identity; keeping the old object stops effects keyed on `user` from refetching.
 const sameIdentity=(a: AuthUser | null,b: AuthUser | null) => a===b || (!!a && !!b && a.userId===b.userId && a.role===b.role && a.email===b.email && a.fullName===b.fullName && a.avatar===b.avatar && a.emailVerified===b.emailVerified);
+export const LOGOUT_FAILED='checkinn:logout-failed';
 const announce=() => window.dispatchEvent(new Event(AUTH_CHANGED));
 export function useAuth() {
   const [user,setUser]=useState<AuthUser | null>(null);
@@ -22,11 +24,16 @@ export function useAuth() {
     const expiresIn=(data as {expiresIn?: unknown}).expiresIn;
     writeSession(localStorage,internal,typeof expiresIn==='number'?expiresIn:undefined);announce();rescheduleSessionRefresh();
   },[]);
-  const logout=useCallback(async () => {
+  const logout=useCallback(async (): Promise<boolean> => {
     stopSessionRefresh();
     const token=readToken(localStorage);
-    try {await authApi.logout(token);} catch {console.warn('Server-side logout could not be completed');}
-    clearSession(localStorage);announce();
+    try {await authApi.logout(token);}
+    catch (error) {
+      // 400/401 mean the server no longer honours this token, so there is nothing left to revoke. Anything else may leave the token live.
+      const settled=error instanceof ApiRequestError && (error.status===400 || error.status===401);
+      if (!settled) {startSessionRefresh();window.dispatchEvent(new Event(LOGOUT_FAILED));return false;}
+    }
+    clearSession(localStorage);announce();return true;
   },[]);
   const updateUser=useCallback((data: Partial<AuthUser>) => {
     const current=readAuth(localStorage);if (!current) return;

@@ -36,7 +36,7 @@ test('login from the home dialog rejects a wrong password and stores the token w
 });
 test('owner registration completes OTP verification and then signs in',async ({page}) => {
   const calls:{path:string,auth?:string}[]=[];
-  await mockGateway(page,calls,{'/api/auth/register-owner':()=>({json:sessionBody('synthetic-registered-token','OWNER')}),'/api/auth/otp/verify':()=>({json:{verified:true,message:'ok',email:'guest@example.invalid'}}),'/api/auth/refresh':()=>({status:401,json:{}})});
+  await mockGateway(page,calls,{'/api/auth/register-owner':()=>({json:{email:'guest@example.invalid',verificationRequired:true}}),'/api/auth/otp/verify':()=>({json:{verified:true,message:'ok',...sessionBody('synthetic-registered-token','OWNER')}}),'/api/auth/refresh':()=>({status:401,json:{}})});
   await page.goto('/?login=1');
   await page.getByRole('button',{name:'Bạn là chưa có tài khoản? Đăng ký ngay'}).click();
   await page.getByPlaceholder('Nhập họ và tên của bạn').fill('Synthetic Guest');
@@ -52,6 +52,7 @@ test('owner registration completes OTP verification and then signs in',async ({p
   await page.getByRole('button',{name:/Xác thực/}).click();
   await expect.poll(()=>page.evaluate(()=>localStorage.getItem('token')).catch(()=>null)).toBe('synthetic-registered-token');
   expect(calls.some(call=>call.path==='/api/auth/otp/verify')).toBe(true);
+  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('user')||'{}').userId)).toBe('55555555-5555-4555-8555-555555555555');
 });
 test('logout calls the revocation endpoint and clears the stored session and expiry',async ({page}) => {
   const calls:{path:string,auth?:string}[]=[];
@@ -130,4 +131,59 @@ test('logging out from the account sidebar stops refreshing and stays signed out
   await page.waitForTimeout(500);
   expect(calls.filter(c=>c.path==='/api/auth/refresh')).toHaveLength(0);
   expect(await page.evaluate(()=>localStorage.getItem('token'))).toBeNull();
+});
+
+const seedSession=async (page:import('@playwright/test').Page)=>page.addInitScript(() => {
+  if(localStorage.getItem('seeded')) return;
+  localStorage.setItem('seeded','1');
+  localStorage.setItem('token','synthetic-active-token');
+  localStorage.setItem('token-expires-at',String(Date.now()+900_000));
+  localStorage.setItem('user',JSON.stringify({userId:'55555555-5555-4555-8555-555555555555',token:'synthetic-active-token',role:'CUSTOMER',email:'guest@example.invalid',fullName:'Synthetic Guest',provider:'credentials',authSource:'custom'}));
+});
+test('registering with an already verified email shows a login prompt instead of a session',async ({page}) => {
+  const calls:{path:string,auth?:string}[]=[];
+  await mockGateway(page,calls,{'/api/auth/register':()=>({json:{email:'guest@example.invalid',verificationRequired:true}}),'/api/auth/otp/verify':()=>({json:{verified:true,message:'ok',email:'guest@example.invalid'}}),'/api/auth/refresh':()=>({status:401,json:{}})});
+  await page.goto('/?login=1');
+  await page.getByRole('button',{name:'Bạn là chưa có tài khoản? Đăng ký ngay'}).click();
+  await page.getByPlaceholder('Nhập họ và tên của bạn').fill('Synthetic Guest');
+  await page.getByPlaceholder('Chọn tên đăng nhập').fill('syntheticguest');
+  await page.getByPlaceholder('Nhập địa chỉ email của bạn').fill('guest@example.invalid');
+  await page.getByPlaceholder('Nhập mật khẩu của bạn').fill('Synthetic-Passw0rd!');
+  await page.getByPlaceholder('Nhập lại mật khẩu của bạn').fill('Synthetic-Passw0rd!');
+  await page.getByRole('button',{name:'Tiếp tục',exact:true}).click();
+  const digits=page.locator('input[maxlength="1"]');
+  for(let i=0;i<6;i++) await digits.nth(i).fill(String(i+1));
+  await page.getByRole('button',{name:/Xác thực/}).click();
+  await expect(page.getByText('Vui lòng đăng nhập để tiếp tục.')).toBeVisible();
+  expect(await page.evaluate(()=>localStorage.getItem('token'))).toBeNull();
+  expect(calls.find(call=>call.path==='/api/auth/otp/verify')).toBeTruthy();
+});
+test('a password change clears the session and leads to the login prompt',async ({page}) => {
+  const calls:{path:string,auth?:string}[]=[];
+  await mockGateway(page,calls,{'/api/user/change-password':()=>({json:{}}),'/api/user/profile':()=>({json:{userId:'55555555-5555-4555-8555-555555555555',email:'guest@example.invalid',fullName:'Synthetic Guest'}}),'/api/auth/refresh':()=>({status:401,json:{}})});
+  await seedSession(page);
+  await page.goto('/personal-data');
+  await page.getByRole('button',{name:/Bảo mật/}).click();
+  const fields=page.locator('input[type="password"]');
+  await fields.nth(0).fill('Old-Passw0rd!');
+  await fields.nth(1).fill('New-Passw0rd!');
+  await fields.nth(2).fill('New-Passw0rd!');
+  await page.getByRole('button',{name:/Đổi mật khẩu|Cập nhật mật khẩu/}).last().click();
+  await expect(page.getByText('Mật khẩu đã đổi, vui lòng đăng nhập lại')).toBeVisible();
+  expect(await page.evaluate(()=>[localStorage.getItem('token'),localStorage.getItem('user')])).toEqual([null,null]);
+});
+test('logout with the network aborted keeps the session and offers a retry',async ({page}) => {
+  const calls:{path:string,auth?:string}[]=[];
+  await mockGateway(page,calls,{'/api/auth/refresh':()=>({status:401,json:{}})});
+  let fail=true;
+  await page.route('**/api/auth/logout',route => fail?route.abort('connectionrefused'):route.fulfill({headers:gatewayCors,json:{success:true}}));
+  await seedSession(page);
+  await page.goto('/');
+  await page.getByRole('button',{name:/Synthetic Guest/}).click();
+  await page.getByRole('button',{name:'Đăng xuất',exact:true}).click();
+  await expect(page.getByRole('alert').getByText('Không thể đăng xuất, thử lại')).toBeVisible();
+  expect(await page.evaluate(()=>localStorage.getItem('token'))).toBe('synthetic-active-token');
+  fail=false;
+  await page.getByRole('button',{name:'Thử lại'}).click();
+  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('token'))).toBeNull();
 });

@@ -24,6 +24,8 @@ export interface LoginData {
   password: string;
 }
 
+export type VerifyOtpResponse = { verified: boolean; message: string; email: string } & Partial<AuthResponse>;
+
 export async function authError(response: Response, fallback: string): Promise<ApiRequestError> {
   const base = await responseError(response.clone());
   if (response.status >= 500) return new ApiRequestError(response.status, base.code, fallback, base.requestId);
@@ -120,19 +122,16 @@ export const authApi = {
       })
     });
 
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({ message: 'Không thể đổi mật khẩu' }));
-      throw new Error(errorData.message || 'Không thể đổi mật khẩu');
-    }
+    if (!response.ok) throw await authError(response, 'Không thể đổi mật khẩu');
   },
 
-  verifyOtp: async (email: string, otpCode: string): Promise<{ verified: boolean; message: string; email: string }> => {
+  verifyOtp: async (email: string, otpCode: string, purpose?: 'REGISTER'): Promise<VerifyOtpResponse> => {
     const response = await bookingFetch(`${API_BASE_URL}/otp/verify`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ email, otpCode }),
+      body: JSON.stringify(purpose ? { email, otpCode, purpose } : { email, otpCode }),
     });
 
     if (!response.ok) throw await authError(response, 'Xác thực OTP thất bại');

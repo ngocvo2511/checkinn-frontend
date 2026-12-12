@@ -202,7 +202,7 @@ export default function Home() {
   const readLoginRequest = () => {
     if (typeof window === 'undefined') return null;
     const params = new URLSearchParams(window.location.search);
-    return params.get('login') === '1' ? { next: safeNext(params.get('next')) } : null;
+    return params.get('login') === '1' ? { next: safeNext(params.get('next')), passwordChanged: params.get('notice') === 'password-changed' } : null;
   };
   const [loginRequest, setLoginRequest] = useState(readLoginRequest);
   // After a client-side navigation the URL can still be the previous one while this initializer runs.
@@ -245,6 +245,7 @@ export default function Home() {
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/35 px-4 py-10 sm:py-16">
           <LoginModal
             next={loginRequest?.next ?? null}
+            notice={loginRequest?.passwordChanged ? PASSWORD_CHANGED_NOTICE : null}
             onClose={closeLogin}
             onOpenHostSignup={() => { closeLogin(); setSignupVariant('host'); setShowSignup(true); }}
           />
@@ -389,7 +390,9 @@ function Hero() {
   );
 }
 
-function LoginModal({ onClose, onOpenHostSignup, next = null }: { onClose: () => void; onOpenHostSignup: () => void; next?: string | null }) {
+const PASSWORD_CHANGED_NOTICE = "Mật khẩu đã đổi, vui lòng đăng nhập lại";
+
+function LoginModal({ onClose, onOpenHostSignup, next = null, notice = null }: { onClose: () => void; onOpenHostSignup: () => void; next?: string | null; notice?: string | null }) {
   const router = useRouter();
   const { login } = useAuth();
   const [email, setEmail] = useState("");
@@ -459,6 +462,12 @@ function LoginModal({ onClose, onOpenHostSignup, next = null }: { onClose: () =>
             <div className="text-center">
               <p className="text-xl font-bold text-[#1F2226]">Chào mừng đến với CheckInn</p>
             </div>
+
+            {notice && !error && (
+              <div className="rounded-lg bg-green-50 px-4 py-3 text-sm text-green-700">
+                {notice}
+              </div>
+            )}
 
             {error && (
               <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-600">
@@ -889,7 +898,7 @@ function SignupModal({ onClose, variant = 'user' }: { onClose: () => void; varia
   const [otpDigits, setOtpDigits] = useState<string[]>(["", "", "", "", "", ""]);
   const [otpLoading, setOtpLoading] = useState(false);
   const [otpError, setOtpError] = useState("");
-  const [authResponse, setAuthResponse] = useState<Awaited<ReturnType<typeof authApi.register>> | null>(null);
+  const [verifiedWithoutSession, setVerifiedWithoutSession] = useState(false);
   const [otpExpiryTime, setOtpExpiryTime] = useState<number>(0);
   const [otpTimeRemaining, setOtpTimeRemaining] = useState<number>(0);
 
@@ -941,11 +950,9 @@ function SignupModal({ onClose, variant = 'user' }: { onClose: () => void; varia
         password,
       };
 
-      const response = selectedVariant === 'host' 
-        ? await authApi.registerOwner(registerData)
-        : await authApi.register(registerData);
+      if (selectedVariant === 'host') await authApi.registerOwner(registerData);
+      else await authApi.register(registerData);
 
-      setAuthResponse(response);
       setRegisteredEmail(email);
       setStep('verify');
       setOtpCode("");
@@ -970,13 +977,16 @@ function SignupModal({ onClose, variant = 'user' }: { onClose: () => void; varia
     setOtpError("");
 
     try {
-      const response = await authApi.verifyOtp(registeredEmail, otpValue);
+      const response = await authApi.verifyOtp(registeredEmail, otpValue, 'REGISTER');
       
       if (response.verified) {
-        if (!authResponse) throw new Error("Vui lòng đăng ký lại trước khi xác thực OTP.");
-        await login(authResponse);
+        if (!response.token) {
+          setVerifiedWithoutSession(true);
+          return;
+        }
+        await login(response);
 
-        const role = authResponse.role?.toLowerCase?.() || "";
+        const role = response.role?.toLowerCase?.() || "";
         if (role.includes("admin")) {
           router.push("/admin/dashboard");
         } else if (role.includes("owner") || role.includes("host") || selectedVariant === "host") {
@@ -1046,6 +1056,16 @@ function SignupModal({ onClose, variant = 'user' }: { onClose: () => void; varia
     const newOtpDigits = pastedData.split("").concat(["", "", "", "", "", ""]).slice(0, 6);
     setOtpDigits(newOtpDigits);
   };
+
+  if (verifiedWithoutSession) {
+    return (
+      <div className="pointer-events-auto w-full max-w-xl rounded-2xl border border-[#E8E9F1] bg-white/95 p-6 text-center shadow-[0_18px_45px_rgba(0,0,0,0.16)] backdrop-blur sm:p-8">
+        <p className="text-xl font-bold text-[#1F2226]">Email đã được xác thực</p>
+        <p className="mt-2 text-sm text-[#656F81]">Vui lòng đăng nhập để tiếp tục.</p>
+        <button type="button" className="mt-6 rounded-lg bg-[#0057FF] px-6 py-3 text-sm font-semibold text-white" onClick={onClose}>Đóng</button>
+      </div>
+    );
+  }
 
   if (step === 'verify') {
     return (

@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { Roboto } from "next/font/google";
 import "./globals.css";
 import Providers from "./providers";
+import LogoutError from "@/components/LogoutError";
 
 const roboto = Roboto({
   variable: "--font-roboto",
@@ -24,7 +25,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body className={`${roboto.variable} antialiased`} suppressHydrationWarning>
-        <Providers>{children}</Providers>
+        <Providers>{children}<LogoutError /></Providers>
       </body>
     </html>
   );

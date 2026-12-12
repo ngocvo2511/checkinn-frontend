@@ -12,7 +12,7 @@ export default function HostMenu() {
   const { user, logout } = useAuth();
 
   const handleLogout = async () => {
-    await logout();
+    if (!(await logout())) return;
     router.push('/');
   };
 

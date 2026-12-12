@@ -96,12 +96,15 @@ test('my bookings lists CHECKED_OUT stays from the user endpoint with date-only 
   await expect(page.getByText('1.234.000')).toBeVisible();
 });
 
+test.describe('booking detail dates in a western timezone', () => {
+test.use({ timezoneId: 'America/New_York' });
 test('booking detail shows date-only stay days unshifted', async ({ page }) => {
   await signIn(page, path => path === `/api/bookings/${bookingId}` ? { json: { ...pointsBooking, status: 'CONFIRMED' } }
     : path === '/api/bookings/cancellation-policy' ? { json: { version: 'V', checkInTime: '14:00', timeZone: 'Asia/Ho_Chi_Minh', freeCancellationHours: 24 } } : undefined);
   await page.goto(`/booking/${bookingId}`);
   await expect(page.getByText('Nhận phòng: 01/01/2027')).toBeVisible();
   await expect(page.getByText('Trả phòng: 04/01/2027')).toBeVisible();
+});
 });
 
 test('my bookings sends a signed-out user to the login entry with a return path', async ({ page }) => {
