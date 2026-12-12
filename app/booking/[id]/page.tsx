@@ -8,6 +8,7 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { bookingApi, type BookingResponse } from "@/lib/api/booking";
 import CancelBookingControl from "@/components/booking/CancelBookingControl";
+import { isOrderBacked } from "@/lib/orders/history";
 import { canStartPayment, onsiteReservationMessage, paidReservationMessage } from "@/lib/booking/payment-state";
 
 const statusColor: Record<string, string> = {
@@ -118,9 +119,11 @@ export default function BookingDetailsPage() {
                 </div>
                 <h2 className="text-lg font-semibold text-[#0F172A]">{booking.hotelName}</h2>
                 <p className="text-sm text-[#4B5563]">{firstItem?.roomTypeName || "--"}</p>
-                <div className="mt-3">
-                  <CancelBookingControl booking={booking} onCancelled={() => setRefresh(value => value + 1)} />
-                </div>
+                {!isOrderBacked(booking) && (
+                  <div className="mt-3">
+                    <CancelBookingControl booking={booking} onCancelled={() => setRefresh(value => value + 1)} />
+                  </div>
+                )}
               </div>
 
               {/* Dates/guests */}

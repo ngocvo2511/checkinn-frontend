@@ -30,7 +30,8 @@ test('guest cancels, hits the free-cancellation deadline, and sees no button aft
   await guestSession(page);
   const bookings = [booking('b-ok', 'CONFIRMED', { freeCancellationUntil: new Date(Date.now() + 86400000).toISOString() }),
     booking('b-late', 'CONFIRMED', { freeCancellationUntil: new Date(Date.now() + 86400000).toISOString() }),
-    booking('b-in', 'CHECKED_IN')];
+    booking('b-in', 'CHECKED_IN'),
+    booking('b-unpaid', 'PENDING_PAYMENT', { freeCancellationUntil: new Date(Date.now() + 86400000).toISOString() })];
   const deletes: string[] = [];
   let dialogs = 0;
   page.on('dialog', d => { dialogs++; void d.dismiss(); });
@@ -56,7 +57,8 @@ test('guest cancels, hits the free-cancellation deadline, and sees no button aft
   });
   await page.goto('/booking/history');
   const cards = page.getByTestId('history-booking');
-  await expect(cards).toHaveCount(3);
+  await expect(cards).toHaveCount(4);
+  await expect(cards.filter({ hasText: 'b-unpaid' }).getByTestId('free-cancellation')).toHaveCount(0);
   const inHouse = cards.filter({ hasText: 'b-in' });
   await expect(inHouse.getByRole('button', { name: 'Hủy đặt phòng' })).toHaveCount(0);
   await expect(cards.filter({ hasText: 'b-ok' }).getByTestId('free-cancellation')).toContainText('Hủy miễn phí trước');

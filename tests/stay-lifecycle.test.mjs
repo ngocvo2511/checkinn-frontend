@@ -13,13 +13,13 @@ test('Vietnam date rolls over at 17:00 UTC', () => {
 test('check-in only from arrival day until before departure day', () => {
   const b = booking('CONFIRMED', '2026-12-13', '2026-12-15');
   assert.deepEqual(hostActions(b, at('2026-12-12T16:00:00Z')), []);
-  assert.deepEqual(hostActions(b, at('2026-12-12T17:00:00Z')), ['CHECK_IN']);
-  assert.deepEqual(hostActions(b, at('2026-12-14T16:59:00Z')), ['CHECK_IN']);
-  assert.deepEqual(hostActions(b, at('2026-12-14T17:00:00Z')), []);
+  assert.deepEqual(hostActions(b, at('2026-12-12T17:00:00Z')), ['CHECK_IN', 'NO_SHOW']);
+  assert.deepEqual(hostActions(b, at('2026-12-14T16:59:00Z')), ['CHECK_IN', 'NO_SHOW']);
+  assert.deepEqual(hostActions(b, at('2026-12-14T17:00:00Z')), ['NO_SHOW']);
 });
 
-test('no-show is offered for confirmed onsite bookings from the arrival day', () => {
-  const b = booking('CONFIRMED', '2026-12-13', '2026-12-15', { onsiteReservationStatus: 'V1_CONFIRMED' });
+test('no-show is offered for every confirmed booking from the arrival day', () => {
+  const b = booking('CONFIRMED', '2026-12-13', '2026-12-15');
   assert.deepEqual(hostActions(b, at('2026-12-12T16:00:00Z')), []);
   assert.deepEqual(hostActions(b, at('2026-12-13T00:00:00Z')), ['CHECK_IN', 'NO_SHOW']);
   assert.deepEqual(hostActions(b, at('2026-12-20T00:00:00Z')), ['NO_SHOW']);
@@ -45,6 +45,7 @@ test('guest cancellation statuses', () => {
 test('error messages', () => {
   assert.equal(cancelErrorMessage({ status: 409, message: 'x' }), CANCEL_PAST_DEADLINE_MESSAGE);
   assert.equal(cancelErrorMessage({ status: 403, message: 'Không có quyền' }), 'Không có quyền');
+  assert.equal(cancelErrorMessage({ status: 400, message: 'Booking cannot be cancelled in its current state' }), 'Không thể hủy đơn ở trạng thái hiện tại');
   assert.match(statusChangeErrorMessage({ code: 'BEFORE_ARRIVAL', message: 'x' }, 'f'), /Chưa đến ngày nhận phòng/);
   assert.match(statusChangeErrorMessage({ code: 'AFTER_DEPARTURE' }, 'f'), /quá ngày trả phòng/);
   assert.equal(statusChangeErrorMessage({}, 'f'), 'f');
@@ -53,5 +54,8 @@ test('error messages', () => {
 test('free cancellation label', () => {
   assert.equal(freeCancellationLabel(undefined), null);
   assert.equal(freeCancellationLabel('nope'), null);
+  assert.equal(freeCancellationLabel('2026-12-12T05:00:00Z', { status: 'PENDING_PAYMENT', paidAmount: 0 }), null);
+  assert.match(freeCancellationLabel('2026-12-12T05:00:00Z', { status: 'PENDING', paidAmount: 5 }), /Hủy miễn phí/);
+  assert.match(freeCancellationLabel('2026-12-12T05:00:00Z', { status: 'CONFIRMED', paidAmount: 0 }), /Hủy miễn phí/);
   assert.match(freeCancellationLabel('2026-12-12T05:00:00Z'), /^Hủy miễn phí trước .*12\/12\/2026/);
 });

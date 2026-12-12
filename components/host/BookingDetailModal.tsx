@@ -30,6 +30,7 @@ export default function BookingDetailModal({
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [confirmingNoShow, setConfirmingNoShow] = useState(false);
 
   if (!isOpen || !booking) return null;
 
@@ -251,6 +252,19 @@ export default function BookingDetailModal({
               </div>
             </div>
 
+            {confirmingNoShow && (
+              <div className="absolute inset-0 z-10 flex items-center justify-center bg-gray-900/30 p-4">
+                <div role="dialog" aria-modal="true" aria-label="Xác nhận khách không đến" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
+                  <h3 className="text-lg font-semibold text-[#0F172A]">Đánh dấu khách không đến?</h3>
+                  <p className="mt-2 text-sm text-[#4B5563]">Khách đã thanh toán trước sẽ không được hoàn tiền tự động. Thao tác này không thể hoàn tác tại đây.</p>
+                  <div className="mt-5 flex gap-3">
+                    <button type="button" onClick={() => setConfirmingNoShow(false)} className="flex-1 rounded-lg border border-[#E5E7EB] px-4 py-2 text-sm font-semibold">Quay lại</button>
+                    <button type="button" disabled={isChangingStatus} onClick={() => { setConfirmingNoShow(false); void handleChangeStatus('NO_SHOW'); }} className="flex-1 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white">Xác nhận không đến</button>
+                  </div>
+                </div>
+              </div>
+            )}
+
             <div className="flex gap-3 p-6 border-t border-[#E8E9F1] bg-white flex-shrink-0">
               {canConfirmPayment() && (
                 <button
@@ -263,7 +277,7 @@ export default function BookingDetailModal({
               )}
 
               {actions.includes('NO_SHOW') && (
-                <button onClick={() => void handleChangeStatus('NO_SHOW')} disabled={isChangingStatus}
+                <button onClick={() => setConfirmingNoShow(true)} disabled={isChangingStatus}
                   className="flex-1 bg-amber-600 text-white font-semibold py-2 px-4 rounded-lg">Khách không đến</button>
               )}
               {actions.includes('CHECK_IN') && (

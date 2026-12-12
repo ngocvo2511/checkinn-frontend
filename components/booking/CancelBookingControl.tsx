@@ -5,7 +5,7 @@ import { bookingApi, type BookingResponse } from '@/lib/api/booking';
 import { canGuestCancel, cancelErrorMessage, freeCancellationLabel } from '@/lib/booking/stay-lifecycle';
 
 interface Props {
-  booking: Pick<BookingResponse, 'id' | 'status' | 'freeCancellationUntil'>;
+  booking: Pick<BookingResponse, 'id' | 'status' | 'freeCancellationUntil' | 'paidAmount'>;
   onCancelled: () => void;
 }
 
@@ -15,7 +15,7 @@ export default function CancelBookingControl({ booking, onCancelled }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   if (!canGuestCancel(booking.status)) return null;
-  const label = freeCancellationLabel(booking.freeCancellationUntil);
+  const label = freeCancellationLabel(booking.freeCancellationUntil, booking);
 
   const confirm = async () => {
     setBusy(true);

@@ -79,7 +79,7 @@ export default function HostBookingsPage() {
       console.error('Failed to fetch bookings:', err);
       setError(getErrorMessage(err, 'Không thể tải danh sách đơn đặt phòng.'));
     } finally {
-      if (isCurrent() && showLoading) setIsLoading(false);
+      if (isCurrent()) setIsLoading(false);
     }
   };
 

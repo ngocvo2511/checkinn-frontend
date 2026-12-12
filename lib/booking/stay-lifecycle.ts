@@ -28,7 +28,7 @@ export function hostActions(
   if (booking.status === 'CONFIRMED') {
     const actions: HostAction[] = [];
     if (checkOut && checkIn <= today && today < checkOut) actions.push('CHECK_IN');
-    if (booking.onsiteReservationStatus === 'V1_CONFIRMED' && today >= checkIn) actions.push('NO_SHOW');
+    if (today >= checkIn) actions.push('NO_SHOW');
     return actions;
   }
   if (booking.status === 'CHECKED_IN' && today >= checkIn) return ['CHECK_OUT'];
@@ -39,10 +39,13 @@ export function canGuestCancel(status: string): boolean {
   return CANCELLABLE_STATUSES.includes(status);
 }
 
+export const CANCEL_INVALID_STATE_MESSAGE = 'Không thể hủy đơn ở trạng thái hiện tại';
+
 export function cancelErrorMessage(error: unknown, fallback = 'Không thể hủy đặt phòng lúc này. Vui lòng thử lại.'): string {
-  if (error !== null && typeof error === 'object') {
-    if ('status' in error && error.status === 409) return CANCEL_PAST_DEADLINE_MESSAGE;
-    if ('message' in error && typeof error.message === 'string' && error.message) return error.message;
+  if (error !== null && typeof error === 'object' && 'status' in error) {
+    if (error.status === 409) return CANCEL_PAST_DEADLINE_MESSAGE;
+    if (error.status === 400) return CANCEL_INVALID_STATE_MESSAGE;
+    if (error.status === 403 && 'message' in error && typeof error.message === 'string' && error.message) return error.message;
   }
   return fallback;
 }
@@ -56,8 +59,10 @@ export function statusChangeErrorMessage(error: unknown, fallback: string): stri
   return fallback;
 }
 
-export function freeCancellationLabel(until?: string | null): string | null {
+/** Unpaid bookings can be cancelled free until check-in, so the paid-booking deadline would mislead. */
+export function freeCancellationLabel(until?: string | null, booking?: { status: string; paidAmount?: number | string | null }): string | null {
   if (!until) return null;
+  if (booking && booking.status !== 'CONFIRMED' && !(Number(booking.paidAmount) > 0)) return null;
   const date = new Date(until);
   if (Number.isNaN(date.getTime())) return null;
   const text = new Intl.DateTimeFormat('vi-VN', { timeZone: HOTEL_ZONE, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(date);
