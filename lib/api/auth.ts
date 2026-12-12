@@ -19,6 +19,11 @@ export interface RegisterData {
   fullName: string;
 }
 
+export interface RegisterResult {
+  email: string;
+  emailVerified?: boolean;
+}
+
 export interface LoginData {
   usernameOrEmail: string;
   password: string;
@@ -46,10 +51,9 @@ export async function authError(response: Response, fallback: string): Promise<A
 }
 
 export const authApi = {
-  register: async (data: RegisterData): Promise<AuthResponse> => {
+  register: async (data: RegisterData): Promise<RegisterResult> => {
     const response = await bookingFetch(`${API_BASE_URL}/register`, {
       method: 'POST',
-      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
       },
@@ -61,10 +65,9 @@ export const authApi = {
     return response.json();
   },
 
-  registerOwner: async (data: RegisterData): Promise<AuthResponse> => {
+  registerOwner: async (data: RegisterData): Promise<RegisterResult> => {
     const response = await bookingFetch(`${API_BASE_URL}/register-owner`, {
       method: 'POST',
-      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
       },
