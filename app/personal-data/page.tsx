@@ -1,4 +1,5 @@
 'use client';
+import { getAccessToken } from '@/lib/auth/token-store';
 
 import { useEffect, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
@@ -10,7 +11,7 @@ const subscribeStorage = (onChange: () => void) => {
   window.addEventListener('storage', onChange);
   return () => window.removeEventListener('storage', onChange);
 };
-const tokenSnapshot = () => Boolean(localStorage.getItem('token'));
+const tokenSnapshot = () => Boolean(getAccessToken());
 const serverTokenSnapshot = () => false;
 
 export default function PersonalDataPage() {
@@ -18,7 +19,7 @@ export default function PersonalDataPage() {
   const canRender = useSyncExternalStore(subscribeStorage, tokenSnapshot, serverTokenSnapshot);
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
+    const token = getAccessToken();
     
     if (!token) {
       router.push('/');

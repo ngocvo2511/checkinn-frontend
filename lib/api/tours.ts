@@ -5,6 +5,7 @@ import type {
 import {
   isCount, isObject, isOptionalText, isPage, isText, isTextList, listOf, query, travelRequest,
 } from './travel-request.ts';
+import { reviewEndpoints } from './travel-reviews.ts';
 
 const api = travelRequest('/api/tours');
 
@@ -33,7 +34,10 @@ const isPublicTour = (v: unknown) => isObject(v) && isText(v.id) && isText(v.tit
   && isCount(v.durationDays) && isTextList(v.includedItems) && isTextList(v.excludedItems) && isTextList(v.imageUrls)
   && Array.isArray(v.departures) && v.departures.every(isPublicDeparture);
 
+const reviews = reviewEndpoints(api, id => `/${id}/reviews`, id => `/operator/tours/${id}/reviews`);
+
 export const tourApi = {
+  reviews,
   search: (params: { destinationCityId: string; from?: string; to?: string; page?: number; size?: number }) =>
     api.read<Page<TourSummary>>(`/search${query(params)}`, isPage<TourSummary>(isSummary)),
   tour: (id: string) => api.read<PublicTour>(`/${encodeURIComponent(id)}`, isPublicTour),

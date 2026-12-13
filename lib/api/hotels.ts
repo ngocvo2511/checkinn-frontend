@@ -1,3 +1,4 @@
+import { getAccessToken } from '../auth/token-store.ts';
 import {uploadMedia as writeMedia,deleteMedia as removeMedia,selectThumbnail,deleteDraft,previewMedia} from './media-write.ts';
 import {updateHotelContent} from './hotel-content.ts';
 import {getHotelVerificationDocuments,uploadHotelVerificationDocuments} from './hotel-documents.ts';
@@ -526,7 +527,7 @@ export const hotelApi = {
 
 const authHeaders = (): Record<string, string> => {
   if (typeof window === 'undefined') return {};
-  const token = localStorage.getItem('token');
+  const token = getAccessToken();
   return token ? { Authorization: `Bearer ${token}` } : {};
 };
 

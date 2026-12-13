@@ -1,4 +1,5 @@
 'use client';
+import { getAccessToken } from '@/lib/auth/token-store';
 
 import { errorMessage } from '@/lib/error-message';
 
@@ -67,7 +68,7 @@ export default function HostHotelsPage() {
   };
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
+    const token = getAccessToken();
     if (!token) {
       setError('Vui lòng đăng nhập để xem danh sách khách sạn.');
       setLoading(false);

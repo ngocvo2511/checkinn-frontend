@@ -5,6 +5,7 @@ import type {
 import {
   isCount, isObject, isOptionalText, isPage, isText, listOf, query, travelRequest,
 } from './travel-request.ts';
+import { reviewEndpoints } from './travel-reviews.ts';
 
 const api = travelRequest('/api/transport');
 
@@ -37,7 +38,10 @@ const isSeatMap = (v: unknown) => isObject(v) && isText(v.layoutCode) && isCount
 const isLayout = (v: unknown) => isObject(v) && isText(v.code) && isText(v.name) && isCount(v.capacity)
   && Array.isArray(v.seats) && v.seats.every(isSeat);
 
+const reviews = reviewEndpoints(api, id => `/routes/${id}/reviews`, id => `/operator/routes/${id}/reviews`);
+
 export const transportApi = {
+  reviews,
   search: (params: { originCityId: string; destinationCityId: string; date: string; page?: number; size?: number }) =>
     api.read<Page<BusDeparture>>(`/departures/search${query(params)}`, isPage<BusDeparture>(isDeparture)),
   departure: (id: string) => api.read<BusDeparture>(`/departures/${encodeURIComponent(id)}`, isDeparture),

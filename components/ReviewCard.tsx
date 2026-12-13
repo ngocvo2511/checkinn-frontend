@@ -1,4 +1,5 @@
 'use client';
+import { getAccessToken } from '@/lib/auth/token-store';
 
 import { useEffect, useState } from 'react';
 import { Review, ReviewResponse, reviewApi, ReviewRatings } from '@/lib/api/reviews';
@@ -71,7 +72,7 @@ export default function ReviewCard({
   const handleMarkHelpful = async () => {
     if (voted === 'helpful') return;
     try {
-      const credential = token || localStorage.getItem('token');
+      const credential = token;
       if (!credential) {
         setVoteError('Vui lòng đăng nhập để đánh giá hữu ích.');
         return;
@@ -90,7 +91,7 @@ export default function ReviewCard({
   const handleMarkUnhelpful = async () => {
     if (voted === 'unhelpful') return;
     try {
-      const credential = token || localStorage.getItem('token');
+      const credential = token;
       if (!credential) {
         setVoteError('Vui lòng đăng nhập để đánh giá hữu ích.');
         return;
@@ -123,7 +124,7 @@ export default function ReviewCard({
     setReplyError(null);
 
     try {
-      const credential = token || localStorage.getItem('token');
+      const credential = token;
       if (!credential) throw new Error('Vui lòng đăng nhập để trả lời đánh giá.');
       const newResponse = await reviewApi.addReviewResponse(
         review.id,

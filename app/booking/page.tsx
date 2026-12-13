@@ -4,7 +4,7 @@ import { errorMessage } from '@/lib/error-message';
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { bookingAttempt, type BookingAttempt } from "@/lib/booking/creation-command";
+import { bookingAttempt, createWithBusyRetry, type BookingAttempt } from "@/lib/booking/creation-command";
 import { Ban, CheckCircle2, Info, MinusCircle } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -252,7 +252,8 @@ export default function BookingPage() {
       };
 
       creationAttempt.current = bookingAttempt(creationAttempt.current, payload);
-      const booking = await bookingApi.createBooking({ ...payload, idempotencyKey: creationAttempt.current.key });
+      const key = creationAttempt.current.key;
+      const booking = await createWithBusyRetry(() => bookingApi.createBooking({ ...payload, idempotencyKey: key }));
       const params = new URLSearchParams({ bookingId: booking.id });
       router.push(`/booking/payment?${params.toString()}`);
     } catch (error: unknown) {

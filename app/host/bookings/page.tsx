@@ -1,4 +1,5 @@
 'use client';
+import { getAccessToken } from '@/lib/auth/token-store';
 
 import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
@@ -39,7 +40,7 @@ export default function HostBookingsPage() {
     if (isAuthLoading || !hasAccess) return;
 
     const fetchHotels = async () => {
-      const token = localStorage.getItem('token');
+      const token = getAccessToken();
       if (!token) {
         setError('Vui lòng đăng nhập để xem danh sách đặt phòng.');
         setIsLoading(false);

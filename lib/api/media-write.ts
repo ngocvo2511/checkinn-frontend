@@ -1,4 +1,5 @@
 import type {MediaAsset} from './hotels.ts';
+import { fetchWithRefresh } from './authed-fetch.ts';
 const BASE=process.env.NEXT_PUBLIC_API_BASE_URL||'http://localhost:8080';
 type Target={targetId:string;targetType:'HOTEL'|'ROOM_TYPE'};
 const uuid=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
@@ -22,7 +23,7 @@ export class MediaWriteError extends Error {
 async function write<T>(path:string,options:RequestInit,decode:(response:Response)=>Promise<T>,draft=false):Promise<T>{
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
  try{
-  const response=await fetch(`${BASE}/api/hotel/${path}`,{...options,signal:controller.signal});
+  const response=await fetchWithRefresh(`${BASE}/api/hotel/${path}`,{...options,signal:controller.signal});
   if(!response.ok){await response.body?.cancel().catch(()=>undefined);throw new MediaWriteError(response.status,draft);}
   return await decode(response);
  }catch(error){throw error instanceof MediaWriteError?error:new MediaWriteError(null,draft);}

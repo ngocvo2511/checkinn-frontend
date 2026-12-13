@@ -1,9 +1,10 @@
+import { getAccessToken } from '../auth/token-store.ts';
 import {readJson,readArray} from './read-request.ts';
 export interface AmenityCode {code:string;label:string;description?:string|null;active:boolean;revision:number}
 export interface AmenityMappingRequest {id:string;hotel_id:string;amenity_id:string;title_snapshot:string;status:string;codes:string[];revision:number;note:string|null;review_reason:string|null}
 export interface AmenityMapping {id:string;title:string;revision:number;approvedCodes:Array<{code:string;label:string}>;latestRequest:AmenityMappingRequest|null}
 const base=`${process.env.NEXT_PUBLIC_API_BASE_URL||'http://localhost:8080'}/api/hotel`;
-const headers=()=>({'Content-Type':'application/json',Authorization:`Bearer ${typeof window==='undefined'?'':localStorage.getItem('token')||''}`});
+const headers=()=>({'Content-Type':'application/json',Authorization:`Bearer ${typeof window==='undefined'?'':getAccessToken()||''}`});
 const catalog=(data:unknown)=>readArray<AmenityCode>(data,v=>typeof v.code==='string'&&/^[A-Z][A-Z0-9_]{0,63}$/.test(v.code)&&typeof v.label==='string'&&!!v.label.trim()&&typeof v.active==='boolean'&&Number.isSafeInteger(v.revision));
 const requests=(data:unknown)=>readArray<AmenityMappingRequest>(data,v=>typeof v.id==='string'&&typeof v.hotel_id==='string'&&typeof v.amenity_id==='string'&&typeof v.title_snapshot==='string'&&Array.isArray(v.codes)&&v.codes.every(c=>typeof c==='string')&&Number.isSafeInteger(v.revision));
 export const amenityApi={

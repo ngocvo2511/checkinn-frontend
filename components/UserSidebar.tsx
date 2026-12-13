@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { useAuth } from '@/hooks/useAuth';
 
 interface UserSidebarProps {
   fullName?: string;
@@ -11,10 +12,10 @@ interface UserSidebarProps {
 
 export default function UserSidebar({ fullName = 'Đang tải...', activeMenu, onLogout }: UserSidebarProps) {
   const router = useRouter();
+  const { logout } = useAuth();
 
-  const handleLogout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
+  const handleLogout = async () => {
+    await logout();
     if (onLogout) onLogout();
     router.push("/");
   };

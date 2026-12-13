@@ -1,4 +1,5 @@
 'use client';
+import { getAccessToken } from '@/lib/auth/token-store';
 
 import { useEffect, useMemo, useState } from 'react';
 import AdminMenu from '@/components/admin/menu/AdminMenu';
@@ -16,7 +17,7 @@ export default function AdminSettingsPage() {
     if (typeof window === 'undefined') {
       return null;
     }
-    return localStorage.getItem('token') || localStorage.getItem('authToken');
+    return getAccessToken();
   }, []);
 
   useEffect(() => {

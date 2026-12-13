@@ -1,4 +1,5 @@
 'use client';
+import { getAccessToken } from '@/lib/auth/token-store';
 
 import { useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
@@ -32,7 +33,7 @@ export default function HostDashboardPage() {
     if (isAuthLoading || !hasAccess) return;
 
     const fetchHostHotels = async () => {
-      const token = localStorage.getItem('token');
+      const token = getAccessToken();
       if (!token) {
         setIsLoading(false);
         setError('Bạn cần đăng nhập để xem thông tin này');

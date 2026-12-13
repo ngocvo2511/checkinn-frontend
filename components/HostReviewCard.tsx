@@ -1,4 +1,5 @@
 'use client';
+import { getAccessToken } from '@/lib/auth/token-store';
 
 import { errorMessage } from '@/lib/error-message';
 
@@ -47,7 +48,7 @@ export function HostReviewCard({ review, onResponseAdded }: HostReviewCardProps)
       setIsSubmitting(true);
       setError(null);
 
-      const token = localStorage.getItem('token');
+      const token = getAccessToken();
       if (!token) {
         setError('Vui lòng đăng nhập lại');
         return;
@@ -80,7 +81,7 @@ export function HostReviewCard({ review, onResponseAdded }: HostReviewCardProps)
       setIsSubmitting(true);
       setError(null);
 
-      const token = localStorage.getItem('token');
+      const token = getAccessToken();
       if (!token || !review.ownerResponse) {
         setError('Vui lòng đăng nhập lại');
         return;
@@ -111,7 +112,7 @@ export function HostReviewCard({ review, onResponseAdded }: HostReviewCardProps)
       setIsSubmitting(true);
       setError(null);
 
-      const token = localStorage.getItem('token');
+      const token = getAccessToken();
       if (!token || !review.ownerResponse) {
         setError('Vui lòng đăng nhập lại');
         return;

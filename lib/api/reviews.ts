@@ -1,4 +1,5 @@
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080';
+import { fetchWithRefresh } from './authed-fetch.ts';
 
 // ==========================================
 // HELPER FUNCTIONS
@@ -142,7 +143,7 @@ async function request<T>(path: string, token?: string, method = 'GET', body?: u
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
-    const response = await fetch(`${API_BASE_URL}/api/v1/reviews${path}`, {
+    const response = await fetchWithRefresh(`${API_BASE_URL}/api/v1/reviews${path}`, {
       method, headers: {'Content-Type': 'application/json', ...(token ? {Authorization: `Bearer ${token}`} : {})},
       body: body === undefined ? undefined : JSON.stringify(body), signal: controller.signal,
     });
