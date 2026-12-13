@@ -21,7 +21,7 @@ export interface RegisterData {
 
 export interface RegisterResult {
   email: string;
-  emailVerified?: boolean;
+  verificationRequired: true;
 }
 
 export interface LoginData {
