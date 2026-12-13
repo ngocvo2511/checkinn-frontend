@@ -39,8 +39,11 @@ test('owner unrelated edit preserves unknown configured inventory and capacity i
  await expect.poll(()=>api.writes().length).toBe(1);expect(api.writes()[0]).toEqual({description:'Unrelated edit'});
 });
 
-test('known capacity including zero children remains selectable without unknown warnings',async({page})=>{
- await mock(page,base);await page.goto('/hotel/'+id);await expect(page.getByRole('button',{name:'Chọn',exact:true})).toBeEnabled();await expect(page.getByText('Chưa xác minh sức chứa',{exact:true})).toHaveCount(0);
+test('known capacity including zero children is selectable with valid dates and free rooms',async({page})=>{
+ await mock(page,base);
+ await page.route('**/api/v1/availability/check*',route=>route.fulfill({headers:cors,json:{available:true,availableRooms:2}}));
+ const day=(n:number)=>{const d=new Date();d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
+ await page.goto(`/hotel/${id}?checkIn=${day(10)}&checkOut=${day(12)}&adults=2&children=0&rooms=1`);await expect(page.getByRole('button',{name:'Chọn',exact:true})).toBeEnabled();await expect(page.getByText('Chưa xác minh sức chứa',{exact:true})).toHaveCount(0);
 });
 test('public unknown configured inventory is not replaced with dated availability',async({page})=>{
  await mock(page,{...base,totalRooms:null,availableRooms:99});await page.goto('/hotel/'+id);

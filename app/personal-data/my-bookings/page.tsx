@@ -1,73 +1,54 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import ReviewForm from '@/components/ReviewForm';
 import ReviewSection from '@/components/ReviewSection';
-import { bookingFetch } from '@/lib/api/request-error';
+import { bookingApi, type BookingResponse } from '@/lib/api/booking';
+import { loginHref } from '@/lib/community/login';
+import { errorMessage } from '@/lib/error-message';
+import { formatStayDate } from '@/lib/search/stay-dates';
 import { getAccessToken } from '@/lib/auth/token-store';
 import { readAuth } from '@/lib/auth/session';
 
-interface Booking {
-  id: string;
-  hotelId: string;
-  hotelName: string;
-  hotelImage: string;
-  checkInDate: string;
-  checkOutDate: string;
-  totalPrice: number;
-  status: string; // COMPLETED, CANCELLED, PENDING
-  createdAt: string;
-}
+const COMPLETED_STATUSES = ['COMPLETED', 'CHECKED_OUT'];
 
 export default function MyBookingsPage() {
   const router = useRouter();
-  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [bookings, setBookings] = useState<BookingResponse[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedBookingForReview, setSelectedBookingForReview] = useState<string | null>(null);
   const [userToken, setUserToken] = useState<string>('');
   const [userId, setUserId] = useState<string>('');
 
-  useEffect(() => {
-    const token = getAccessToken();
-    const storedUserId = readAuth(localStorage)?.userId;
-    
-    if (!token) {
-      router.push('/auth/login');
-      return;
-    }
-    
-    setUserToken(token);
-    setUserId(storedUserId || '');
-    fetchMyBookings(token);
-  }, [router]);
-
-  const fetchMyBookings = async (token: string) => {
+  const fetchMyBookings = useCallback(async (id: string) => {
+    setLoading(true);
+    setLoadError(null);
     try {
-      const response = await bookingFetch(
-        `${process.env.NEXT_PUBLIC_API_BASE_URL}/api/v1/bookings/my-bookings`,
-        {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          },
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch bookings');
-      }
-
-      const data = await response.json();
-      setBookings(data.content || data || []);
+      setBookings(await bookingApi.getUserBookings(id));
     } catch (error) {
-      console.error('Error fetching bookings:', error);
+      setLoadError(errorMessage(error) || 'Không tải được đơn đặt phòng');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const completedBookings = bookings.filter(b => b.status === 'COMPLETED');
+  useEffect(() => {
+    const token = getAccessToken();
+    const storedUserId = readAuth(localStorage)?.userId;
+
+    if (!token || !storedUserId) {
+      router.push(loginHref('/personal-data/my-bookings'));
+      return;
+    }
+
+    setUserToken(token);
+    setUserId(String(storedUserId));
+    fetchMyBookings(String(storedUserId));
+  }, [router, fetchMyBookings]);
+
+  const completedBookings = bookings.filter(b => COMPLETED_STATUSES.includes(b.status));
 
   if (loading) {
     return (
@@ -85,7 +66,17 @@ export default function MyBookingsPage() {
       <div className="max-w-6xl mx-auto px-4">
         <h1 className="text-3xl font-bold text-gray-900 mb-8">Đơn đặt phòng của tôi</h1>
 
-        {completedBookings.length === 0 ? (
+        {loadError ? (
+          <div role="alert" className="bg-white rounded-lg shadow p-8 text-center">
+            <p className="text-red-600 mb-4">{loadError}</p>
+            <button
+              onClick={() => fetchMyBookings(userId)}
+              className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 transition"
+            >
+              Thử lại
+            </button>
+          </div>
+        ) : completedBookings.length === 0 ? (
           <div className="bg-white rounded-lg shadow p-8 text-center">
             <p className="text-gray-600 mb-4">Bạn chưa có đơn đặt phòng nào đã hoàn thành</p>
             <button
@@ -106,7 +97,7 @@ export default function MyBookingsPage() {
                   {/* Hotel Image */}
                   <div className="md:col-span-1">
                     <img
-                      src={booking.hotelImage || '/placeholder-hotel.jpg'}
+                      src="/placeholder-hotel.jpg"
                       alt={booking.hotelName}
                       className="w-full h-40 object-cover rounded-lg"
                     />
@@ -119,13 +110,13 @@ export default function MyBookingsPage() {
                     </h3>
                     <div className="space-y-2 text-sm text-gray-600">
                       <p>
-                        <span className="font-medium">Check-in:</span> {new Date(booking.checkInDate).toLocaleDateString('vi-VN')}
+                        <span className="font-medium">Check-in:</span> {formatStayDate(booking.checkInDate)}
                       </p>
                       <p>
-                        <span className="font-medium">Check-out:</span> {new Date(booking.checkOutDate).toLocaleDateString('vi-VN')}
+                        <span className="font-medium">Check-out:</span> {formatStayDate(booking.checkOutDate)}
                       </p>
                       <p>
-                        <span className="font-medium">Tổng tiền:</span> {booking.totalPrice.toLocaleString('vi-VN')} ₫
+                        <span className="font-medium">Tổng tiền:</span> {(booking.totalAmount ?? 0).toLocaleString('vi-VN')} ₫
                       </p>
                       <p>
                         <span className="font-medium">Trạng thái:</span>{' '}

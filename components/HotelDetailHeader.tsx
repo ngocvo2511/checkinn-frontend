@@ -22,12 +22,13 @@ interface HotelDetailHeaderProps {
   adults?: string;
   childCount?: string;
   rooms?: string;
+  openDatePicker?: boolean;
   onSearchClick?: () => void;
   onLogin?: () => void;
   onSignup?: () => void;
 }
 
-export default function HotelDetailHeader({ sections, activeSection, onSectionClick, hotelId, hotelName, checkIn, checkOut, adults, childCount, rooms, onSearchClick, onLogin, onSignup }: HotelDetailHeaderProps) {
+export default function HotelDetailHeader({ sections, activeSection, onSectionClick, hotelId, hotelName, checkIn, checkOut, adults, childCount, rooms, openDatePicker, onSearchClick, onLogin, onSignup }: HotelDetailHeaderProps) {
   const [showMenu, setShowMenu] = useState(false);
   const [headerOffset, setHeaderOffset] = useState(0);
   const [lastScrollY, setLastScrollY] = useState(0);
@@ -179,13 +180,14 @@ export default function HotelDetailHeader({ sections, activeSection, onSectionCl
         <div className="bg-white border-b border-[#E5E7EB]">
           <div className="mx-auto max-w-screen-xl px-4 md:px-8 lg:px-12 py-4">
             <HotelSearchBar
-              key={JSON.stringify([hotelId,checkIn,checkOut,adults,childCount,rooms])}
+              key={JSON.stringify([hotelId,checkIn,checkOut,adults,childCount,rooms,openDatePicker])}
               initialHotelName={hotelName}
               initialCheckIn={checkIn}
               initialCheckOut={checkOut}
               initialAdults={adults}
               initialChildren={childCount}
               initialRooms={rooms}
+              initialDatePickerOpen={openDatePicker}
               onSearch={(data) => {
                 const formatDateLocal = (date: Date) => {
                   const year = date.getFullYear();
@@ -222,6 +224,7 @@ export default function HotelDetailHeader({ sections, activeSection, onSectionCl
                   currentUrl.searchParams.set('rooms', data.rooms.toString());
                   currentUrl.searchParams.set('adults', data.adults.toString());
                   currentUrl.searchParams.set('children', data.children.toString());
+                  currentUrl.searchParams.delete('pickDates');
                   window.location.href = currentUrl.toString();
                 }
               }}

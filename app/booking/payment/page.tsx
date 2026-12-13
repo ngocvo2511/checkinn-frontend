@@ -1,8 +1,9 @@
 "use client";
-import { getAccessToken } from '@/lib/auth/token-store';
+import { getAccessToken, clearSession, browserStorage } from '@/lib/auth/token-store';
 
+import { parseStayDate, stayNights } from '@/lib/search/stay-dates';
 import { errorMessage } from '@/lib/error-message';
-import { canStartPayment, holdSecondsRemaining } from "@/lib/booking/payment-state";
+import { canStartPayment, holdAllowsVnPay, holdSecondsRemaining, HOLD_TOO_SHORT_MESSAGE, REFUND_PENDING_MESSAGE, vnPayInitMessage } from "@/lib/booking/payment-state";
 
 import { useSearchParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -19,6 +20,9 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { bookingApi, type BookingResponse, type CancellationPolicyDetails } from "@/lib/api/booking";
 import { useAuth } from "@/hooks/useAuth";
+import { ApiRequestError } from "@/lib/api/request-error";
+import { loginHref } from "@/lib/community/login";
+import PriceBreakdown from "@/components/booking/PriceBreakdown";
 
 const formatPrice = (value?: number) => {
   if (value === undefined || value === null) return "Liên hệ";
@@ -29,6 +33,7 @@ export default function PaymentPage() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { user, isLoading: authLoading } = useAuth();
+  const userId = user?.userId;
 
   const hotelName = searchParams.get("hotelName") || "";
   const roomName = searchParams.get("roomName") || "";
@@ -49,6 +54,7 @@ export default function PaymentPage() {
 
   const [booking, setBooking] = useState<BookingResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
   const [fetchingBooking, setFetchingBooking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -68,6 +74,7 @@ export default function PaymentPage() {
     return () => { active = false; };
   }, []);
   const isPayableStatus = canStartPayment(booking);
+  const refundPending = booking?.paidReservationStatus === "V1_REFUND_PENDING";
 
   const taxAndFees = 0;
   const derivedItem = booking?.items?.[0];
@@ -79,10 +86,10 @@ export default function PaymentPage() {
     const cin = booking?.checkInDate ?? checkIn;
     const cout = booking?.checkOutDate ?? checkOut;
     if (!cin || !cout) return 1;
-    const start = new Date(cin);
-    const end = new Date(cout);
-    const diff = Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
-    return diff > 0 ? diff : 1;
+    const start = parseStayDate(cin);
+    const end = parseStayDate(cout);
+    const diff = start && end ? stayNights(start, end) : null;
+    return diff !== null && diff > 0 ? diff : 1;
   }, [booking?.checkInDate, booking?.checkOutDate, checkIn, checkOut]);
   
   const displayTotalPrice = booking?.totalAmount ?? (displaySubtotalPerRoom * displayQuantity * nights);
@@ -103,8 +110,8 @@ export default function PaymentPage() {
     if (authLoading) return;
 
     // Check if user is authenticated
-    if (!user) {
-      router.push("/");
+    if (!userId) {
+      router.replace(bookingId ? loginHref(`/booking/payment?bookingId=${encodeURIComponent(bookingId)}`) : "/");
       return;
     }
 
@@ -113,8 +120,7 @@ export default function PaymentPage() {
     // Client-side auth check: if no token, force login before fetching booking details
     const token = typeof window !== "undefined" ? getAccessToken() : null;
     if (!token) {
-      const redirect = encodeURIComponent(`/booking/payment?bookingId=${bookingId}`);
-      router.replace(`/login?redirect=${redirect}`);
+      router.replace(loginHref(`/booking/payment?bookingId=${encodeURIComponent(bookingId)}`));
       return;
     }
 
@@ -128,18 +134,19 @@ export default function PaymentPage() {
         if (!active) return;
         const msg = errorMessage(err) || "Không lấy được thông tin đặt phòng";
         setError(msg);
-        // If backend enforces auth and we hit 401/403, send user to login instead of showing booking info
-        if (msg.includes("401") || msg.toLowerCase().includes("unauthorized") || msg.includes("403")) {
-          const redirect = encodeURIComponent(`/booking/payment?bookingId=${bookingId}`);
-          router.replace(`/login?redirect=${redirect}`);
+        if (err instanceof ApiRequestError && (err.status === 401)) {
+          const storage = browserStorage();
+          if (storage) clearSession(storage);
+          router.replace(loginHref(`/booking/payment?bookingId=${encodeURIComponent(bookingId)}`));
         }
       })
       .finally(() => { if (active) setFetchingBooking(false); });
     return () => { active = false; };
-  }, [bookingId, user, authLoading, router]);
+  }, [bookingId, userId, authLoading, router]);
 
   useEffect(() => {
     if (!booking) return;
+    if (refundPending) return;
     if (!isPayableStatus) {
       if (booking.onsiteReservationStatus != null) {
         router.replace(`/booking/payment/hotel-confirm?bookingId=${booking.id}`);
@@ -157,7 +164,7 @@ export default function PaymentPage() {
     } else if (booking.status === "PENDING" && !error) {
       // Show info message for retry scenario
     }
-  }, [booking, isPayableStatus, router, error]);
+  }, [booking, isPayableStatus, refundPending, router, error]);
 
   useEffect(() => {
     const recompute = () => setTimeRemaining(holdSecondsRemaining(booking?.holdExpiresAt));
@@ -169,7 +176,7 @@ export default function PaymentPage() {
   useEffect(() => {
     let active = true;
     const refresh = async () => {
-      if (!bookingId || !user || authLoading) return;
+      if (!bookingId || !userId || authLoading) return;
       try {
         const latest = await bookingApi.getBooking(bookingId);
         if (active) setBooking(latest);
@@ -187,7 +194,15 @@ export default function PaymentPage() {
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [bookingId, user, authLoading]);
+  }, [bookingId, userId, authLoading]);
+
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => { if (event.persisted) setRedirecting(false); };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
+
+  const vnpayTooShort = paymentMethod === "vnpay" && timeRemaining !== null && timeRemaining > 0 && !holdAllowsVnPay(timeRemaining);
 
   const formatTime = (seconds: number) => {
     const h = Math.floor(seconds / 3600);
@@ -211,6 +226,11 @@ export default function PaymentPage() {
       return;
     }
 
+    if (paymentMethod === "vnpay" && !holdAllowsVnPay(timeRemaining)) {
+      setError(HOLD_TOO_SHORT_MESSAGE);
+      return;
+    }
+
     setLoading(true);
     setError(null);
     setSuccessMessage(null);
@@ -220,10 +240,11 @@ export default function PaymentPage() {
         router.push(`/booking/payment/hotel-confirm?bookingId=${bookingId}`);
       } else {
         const resp = await bookingApi.initVnPay(bookingId);
+        setRedirecting(true);
         window.location.href = resp.redirectUrl;
       }
     } catch (err: unknown) {
-      setError(errorMessage(err) || "Thanh toán thất bại");
+      setError(vnPayInitMessage(err, "Thanh toán thất bại"));
     } finally {
       setLoading(false);
     }
@@ -358,16 +379,18 @@ export default function PaymentPage() {
                 {voucherMessage && <p className="text-sm text-[#2563EB]">{voucherMessage}</p>}
               </div>
 
-              {error && <p className="text-sm text-red-600">{error}</p>}
+              {vnpayTooShort && !error && <p className="text-sm text-red-600">{HOLD_TOO_SHORT_MESSAGE}</p>}
+              {refundPending ? <p className="text-sm text-red-600">{REFUND_PENDING_MESSAGE}</p>
+                : error && <p className="text-sm text-red-600">{error}</p>}
               {successMessage && <p className="text-sm text-green-600">{successMessage}</p>}
               <button
                 onClick={handleConfirm}
-                disabled={loading || fetchingBooking || !isPayableStatus || timeRemaining === null || timeRemaining <= 0}
+                disabled={loading || redirecting || vnpayTooShort || fetchingBooking || !isPayableStatus || timeRemaining === null || timeRemaining <= 0}
                 className={`w-full rounded-lg px-4 py-3 text-white font-semibold shadow transition ${
-                  loading || fetchingBooking ? "bg-[#93C5FD]" : "bg-[#2563EB] hover:bg-[#1D4ED8]"
+                  loading || redirecting || fetchingBooking ? "bg-[#93C5FD]" : "bg-[#2563EB] hover:bg-[#1D4ED8]"
                 }`}
               >
-                {loading ? "Đang xử lý..." : "Xác nhận thanh toán"}
+                {loading || redirecting ? "Đang xử lý..." : "Xác nhận thanh toán"}
               </button>
             </div>
 
@@ -442,7 +465,9 @@ export default function PaymentPage() {
                 </div>
 
                 {/* Pricing */}
-                <div className="pt-3 border-t border-dashed border-[#E5E7EB] space-y-2 text-sm">
+                <div className="pt-3 border-t border-dashed border-[#E5E7EB]">
+                  {booking?.items?.length ? <PriceBreakdown booking={booking} /> : (
+                  <div className="space-y-2 text-sm">
                   <div className="flex items-center justify-between">
                     <span className="text-[#6B7280]">Giá phòng/đêm</span>
                     <span className="text-[#0F172A] font-semibold">{formatPrice(displaySubtotalPerRoom)}</span>
@@ -461,6 +486,8 @@ export default function PaymentPage() {
                     <span className="text-base font-semibold text-[#0F172A]">Tổng cộng</span>
                     <span className="text-lg font-bold text-[#DC2626]">{formatPrice(displayTotalPrice)}</span>
                   </div>
+                  </div>
+                  )}
                 </div>
               </div>
 

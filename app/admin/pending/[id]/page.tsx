@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import AdminMenu from '@/components/admin/menu/AdminMenu';
 import { hotelApi, PendingHotelDetail } from '@/lib/api/hotels';
+import { ApiRequestError } from '@/lib/api/request-error';
 import HotelLocationMap from '@/components/map/HotelLocationMap';
 
 const policyCategoryIcons: Record<string, string> = {
@@ -108,12 +109,14 @@ export default function AdminPendingHotelDetailPage() {
 
     try {
       setActionLoading(true);
-      await hotelApi.rejectHotel(hotelId, note);
+      await hotelApi.rejectHotel(hotelId, hotel!.revision, note);
       alert('Khách sạn đã bị từ chối.');
       router.push('/admin/pending');
     } catch (err) {
       console.error('Failed to reject hotel:', err);
-      alert('Có lỗi xảy ra khi từ chối khách sạn. Vui lòng thử lại.');
+      setReviewError(err instanceof ApiRequestError && err.status === 409
+        ? 'Thông tin đã thay đổi, tải lại trước khi từ chối.'
+        : 'Có lỗi xảy ra khi từ chối khách sạn. Vui lòng thử lại.');
     } finally {
       setActionLoading(false);
     }

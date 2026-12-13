@@ -1,5 +1,6 @@
 'use client';
-import { getAccessToken } from '@/lib/auth/token-store';
+import { AUTH_CHANGED, clearSession, getAccessToken } from '@/lib/auth/token-store';
+import { stopSessionRefresh } from '@/lib/api/authed-fetch';
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
@@ -54,7 +55,6 @@ export default function PersonalDataForm() {
     confirmPassword: ''
   });
   const [isChangingPassword, setIsChangingPassword] = useState(false);
-  const [passwordSuccess, setPasswordSuccess] = useState(false);
 
   const genderOptions = ['Nam', 'Nữ', 'Khác'];
   const countryOptions = [
@@ -206,7 +206,6 @@ export default function PersonalDataForm() {
 
     try {
       setIsChangingPassword(true);
-      setPasswordSuccess(false);
       const token = getAccessToken();
       
       if (!token) {
@@ -220,10 +219,11 @@ export default function PersonalDataForm() {
         token
       );
 
-      setPasswordSuccess(true);
-      setPasswordData({ currentPassword: '', newPassword: '', confirmPassword: '' });
-      setError('');
-      setTimeout(() => setPasswordSuccess(false), 3000);
+      stopSessionRefresh();
+      clearSession(localStorage);
+      window.dispatchEvent(new Event(AUTH_CHANGED));
+      router.replace('/?login=1&notice=password-changed');
+      return;
     } catch (err) {
       console.error('Error changing password:', err);
       setError(err instanceof Error ? err.message : 'Không thể đổi mật khẩu');
@@ -529,12 +529,6 @@ export default function PersonalDataForm() {
               {/* Password & Security Form */}
               {!loading && activeTab === 'security' && (
               <>
-                {/* Success Message */}
-                {passwordSuccess && (
-                  <div className="mb-6 p-4 bg-green-50 border border-green-200 rounded-xl text-green-700">
-                    Đổi mật khẩu thành công!
-                  </div>
-                )}
 
                 {/* Password Change Section */}
                 <div className="space-y-6">

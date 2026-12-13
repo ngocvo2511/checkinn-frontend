@@ -1,4 +1,5 @@
 "use client";
+import { formatStayDate } from '@/lib/search/stay-dates';
 import { getAccessToken } from '@/lib/auth/token-store';
 
 import { useEffect, useMemo, useState } from "react";
@@ -8,7 +9,8 @@ import Footer from "@/components/Footer";
 import UserSidebar from "@/components/UserSidebar";
 import { loginHref } from "@/lib/community/login";
 import { bookingApi, type BookingResponse } from "@/lib/api/booking";
-import { canStartPayment } from "@/lib/booking/payment-state";
+import CancelBookingControl from "@/components/booking/CancelBookingControl";
+import { canStartPayment, REFUND_PENDING_MESSAGE } from "@/lib/booking/payment-state";
 import { type AuthResponse } from "@/lib/api/auth";
 import { reviewApi } from "@/lib/api/reviews";
 import hotelApi from "@/lib/api/hotels";
@@ -30,10 +32,7 @@ const statusColor: Record<string, string> = {
 };
 
 function formatDate(value?: string | Date) {
-  if (!value) return "--";
-  const d = typeof value === "string" ? new Date(value) : value;
-  if (Number.isNaN(d.getTime())) return "--";
-  return d.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
+  return formatStayDate(value instanceof Date ? value.toISOString() : value);
 }
 
 function formatCurrency(amount?: number | null) {
@@ -75,6 +74,7 @@ export default function BookingHistoryPage() {
   const [error, setError] = useState<string | null>(null);
   const [reviewStateKnown, setReviewStateKnown] = useState(false);
   const [reviewRetry, setReviewRetry] = useState(0);
+  const [reloadKey, setReloadKey] = useState(0);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [reviewedBookings, setReviewedBookings] = useState<Set<string>>(new Set());
   const [selectedReview, setSelectedReview] = useState<import('@/lib/api/reviews').Review | null>(null);
@@ -153,7 +153,7 @@ export default function BookingHistoryPage() {
     
     void loadBookings();
     return () => { cancelled = true; };
-  }, [user?.userId, reviewRetry]);
+  }, [user?.userId, reviewRetry, reloadKey]);
 
   useEffect(() => {
     const token = user?.token;
@@ -329,6 +329,9 @@ export default function BookingHistoryPage() {
                             <span>Khách: {booking.adults} người lớn, {booking.children} trẻ em</span>
                           </div>
                           <div className="text-sm text-[#4B5563]">Tạo lúc: {formatDate(booking.createdAt)}</div>
+                          {booking.paidReservationStatus === "V1_REFUND_PENDING" ? (
+                            <div className="text-sm text-amber-700">{REFUND_PENDING_MESSAGE}</div>
+                          ) : null}
                         </div>
 
                         <div className="flex flex-col gap-3 w-full lg:w-auto lg:items-end">
@@ -361,6 +364,7 @@ export default function BookingHistoryPage() {
                                 Xem đánh giá
                               </button>
                             ) : null}
+                            <CancelBookingControl booking={booking} onCancelled={() => setReloadKey(value => value + 1)} />
                             <button
                               onClick={() => router.push(`/booking/${booking.id}`)}
                               className="rounded-lg border border-[#2563EB] px-3 py-2 text-sm font-semibold text-[#1D4ED8] bg-[#EEF2FF] hover:bg-[#E0E7FF] flex-1 lg:flex-none whitespace-nowrap"

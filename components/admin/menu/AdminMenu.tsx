@@ -12,7 +12,7 @@ export default function AdminMenu() {
   const { logout } = useAuth();
 
   const handleLogout = async () => {
-    await logout();
+    if (!(await logout())) return;
     router.push('/admin');
   };
 

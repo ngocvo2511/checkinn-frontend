@@ -18,10 +18,13 @@ export default function HostRevenuePage() {
   const [appliedDateRange, setAppliedDateRange] = useState(() => reportMonthRange());
   
   const [ownerSummary, setOwnerSummary] = useState<OwnerSummaryResponse | null>(null);
+  const [summaryRange, setSummaryRange] = useState(() => reportMonthRange());
   const [ownerRevenue, setOwnerRevenue] = useState<OwnerRevenueResponse | null>(null);
 
   // Fetch owner summary and revenue data
   useEffect(() => {
+    let cancelled = false;
+    const requestedRange = appliedDateRange;
     const storedUser = localStorage.getItem('user');
     if (!storedUser) {
       setLoading(false);
@@ -45,21 +48,23 @@ export default function HostRevenuePage() {
       try {
         setLoading(true);
         setError(null);
-        
+
         // Use userId as ownerId
         const ownerId = String(user.userId);
-        
+
         // Tính toán 6 tháng gần nhất cho biểu đồ
         const {from:chartFrom,to:chartTo} = reportChartRange();
-        
+
         const [summaryData, revenueData] = await Promise.all([
-          revenueApi.getOwnerSummary(ownerId, appliedDateRange.from, appliedDateRange.to),
+          revenueApi.getOwnerSummary(ownerId, requestedRange.from, requestedRange.to),
           revenueApi.getOwnerRevenue(ownerId, chartFrom, chartTo, 'month' as GroupBy),
         ]);
-        
+
+        if (cancelled) return;
         setOwnerSummary(summaryData);
+        setSummaryRange(requestedRange);
         setOwnerRevenue(revenueData);
-        
+
         // Auto-select first hotel or reset if current selection doesn't exist
         if (summaryData.hotels.length > 0) {
           const hotelExists = summaryData.hotels.some(h => h.hotelId === selectedHotelId);
@@ -70,13 +75,14 @@ export default function HostRevenuePage() {
           setSelectedHotelId(null);
         }
       } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : 'Không thể tải dữ liệu doanh thu');
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Không thể tải dữ liệu doanh thu');
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
-    
-    fetchData();
+
+    void fetchData();
+    return () => { cancelled = true; };
   }, [appliedDateRange.from, appliedDateRange.to]);
 
   const selectedHotel = useMemo(() => {
@@ -110,7 +116,7 @@ export default function HostRevenuePage() {
     }));
   }, [selectedHotelRevenue]);
 
-  if (loading) {
+  if (loading && !ownerSummary) {
     return (
       <div className="min-h-screen bg-[#F9F9F9]">
         <HostMenu />
@@ -133,7 +139,7 @@ export default function HostRevenuePage() {
   }
 
   const summary = selectedHotel ? [
-    { label: 'Doanh thu', value: `${selectedHotel.totalRevenue.toLocaleString('vi-VN')} VND`, helper: `Từ ${appliedDateRange.from} đến ${appliedDateRange.to}` },
+    { label: 'Doanh thu', value: `${selectedHotel.totalRevenue.toLocaleString('vi-VN')} VND`, helper: `Từ ${summaryRange.from} đến ${summaryRange.to}` },
     { label: 'Sau phí dịch vụ (ước tính)', value: selectedHotel.netRevenue != null ? `${selectedHotel.netRevenue.toLocaleString('vi-VN')} VND` : 'N/A', helper: 'Theo tỷ lệ hoa hồng hiện tại' },
     { label: 'Hoa hồng nền tảng (ước tính)', value: selectedHotel.platformCommission != null ? `${selectedHotel.platformCommission.toLocaleString('vi-VN')} VND` : 'N/A', helper: ownerSummary.commissionRate == null ? 'Chưa có tỷ lệ hoa hồng' : `Phí dịch vụ (${(ownerSummary.commissionRate * 100).toFixed(1)}%)` },
     { label: 'Tỉ lệ lấp đầy', value: `${(selectedHotel.occupancyRate * 100).toFixed(1)}%`, helper: 'Occupancy rate' },
@@ -146,6 +152,9 @@ export default function HostRevenuePage() {
       <HostMenu />
       <main className="ml-[280px] px-8 py-6">
         <div className="max-w-7xl space-y-4">
+            {loading && (
+              <p role="status" className="text-sm font-semibold text-[#656F81]">Đang tải...</p>
+            )}
             <section className="rounded-xl bg-gradient-to-br from-[#0B1B3F] via-[#0E264F] to-[#0A3D8F] px-5 py-4 text-white">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-white/70">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#FFCC00]" />
@@ -460,7 +469,7 @@ export default function HostRevenuePage() {
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#8B94A4]">Tóm tắt tất cả khách sạn</p>
                   <h3 className="text-xl font-semibold text-[#1F2226]">Chi tiết doanh thu từng khách sạn</h3>
-                  <p className="text-sm text-[#656F81]">Dữ liệu từ {appliedDateRange.from} đến {appliedDateRange.to}</p>
+                  <p className="text-sm text-[#656F81]">Dữ liệu từ {summaryRange.from} đến {summaryRange.to}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <button className="rounded-xl border border-[#E8E9F1] px-3 py-2 text-sm font-semibold text-[#0B2E68] hover:bg-[#F7F8FA]">Tải CSV</button>

@@ -2,6 +2,7 @@
 import { getAccessToken } from '@/lib/auth/token-store';
 
 import { errorMessage } from '@/lib/error-message';
+import { otpRateLimit, useOtpCooldown } from '@/lib/otp-rate-limit';
 
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams, useRouter } from "next/navigation";
@@ -17,6 +18,8 @@ import { amenityTitles, guestReviewFacts } from "@/lib/search/hotel-facts";
 import { reviewApi } from "@/lib/api/reviews";
 import { authApi } from "@/lib/api/auth";
 import { useAuth } from "@/hooks/useAuth";
+import { useRoomAvailability } from "@/hooks/useRoomAvailability";
+import { roomStayCheck, bookableNights } from "@/lib/booking/stay-validation";
 import { CustomerOnlyRoute } from "@/components/CustomerOnlyRoute";
 
 const MIN_PASSWORD_LENGTH = 12;
@@ -102,6 +105,9 @@ export default function HotelDetailPage() {
   const adults = searchParams.get("adults") || "1";
   const children = searchParams.get("children") || "0";
   const rooms = searchParams.get("rooms") || "1";
+  const openDatePicker = searchParams.get("pickDates") === "1";
+  const nights = bookableNights(checkIn, checkOut);
+  const [quantity, setQuantity] = useState(() => Math.max(1, Math.trunc(Number(rooms)) || 1));
 
   const sectionList = useMemo(
     () => [
@@ -304,6 +310,9 @@ export default function HotelDetailPage() {
       .sort((a, b) => (a.basePrice ?? a.pricePerNight ?? 0) - (b.basePrice ?? b.pricePerNight ?? 0));
   }, [hotel]);
 
+  const roomIds = useMemo(() => activeRooms.map((room) => room.id), [activeRooms]);
+  const availability = useRoomAvailability(roomIds, checkIn, checkOut, nights >= 1);
+
   const amenityList = useMemo(() => amenityTitles(hotel?.amenityCategories), [hotel]);
 
   const policyList = useMemo(() => {
@@ -448,9 +457,23 @@ export default function HotelDetailPage() {
     setGalleryOpen(true);
   };
 
+  const stayCheckFor = (room: RoomType) => {
+    const facts = roomFacts(room);
+    const state = availability[room.id];
+    return roomStayCheck({
+      nights,
+      freeRooms: state?.status === 'ready' ? state.freeRooms : null,
+      quantity,
+      adults: Math.max(1, Math.trunc(Number(adults)) || 1),
+      children: Math.max(0, Math.trunc(Number(children)) || 0),
+      capacity: facts.capacityKnown ? { adults: facts.adults!, children: facts.children! } : null,
+    });
+  };
+
   const handleBookRoom = (room: RoomType) => {
     const facts=roomFacts(room);
     if(facts.price===null || facts.totalRooms===null || !facts.capacityKnown)return;
+    if(!stayCheckFor(room).ok)return;
     // Check if user is logged in
     if (!user) {
       setShowLogin(true);
@@ -458,7 +481,7 @@ export default function HotelDetailPage() {
     }
 
     // Check if selecting different room type when quantity > 1
-    const roomQuantity = Number(rooms) || 1;
+    const roomQuantity = quantity;
     if (roomQuantity > 1 && selectedRoomType && selectedRoomType !== room.id) {
       alert("Khi đặt nhiều hơn 1 phòng, bạn phải chọn cùng loại phòng");
       return;
@@ -474,8 +497,8 @@ export default function HotelDetailPage() {
       checkOut: checkOut,
       adults: adults,
       children: children,
-      rooms: rooms,
-      quantity: rooms,
+      rooms: String(quantity),
+      quantity: String(quantity),
     });
     router.push(`/booking?${bookingParams.toString()}`);
   };
@@ -568,6 +591,7 @@ export default function HotelDetailPage() {
         adults={adults}
         childCount={children}
         rooms={rooms}
+        openDatePicker={openDatePicker}
         onSearchClick={handleSearchClick}
         onLogin={() => setShowLogin(true)}
         onSignup={() => setShowSignup(true)}
@@ -892,10 +916,10 @@ export default function HotelDetailPage() {
             <span className="text-sm text-[#6B7280]">Giá cơ bản theo mỗi phòng/đêm</span>
           </div>
 
-          {Number(rooms) > 1 && (
+          {quantity > 1 && (
             <div className="mb-6 p-4 rounded-lg bg-[#F0F9FF] border border-[#0284C7]">
               <p className="text-sm text-[#0F172A] font-semibold">
-                ℹ️ Bạn cần chọn <span className="font-bold text-[#DC2626]">{rooms} phòng cùng loại</span>
+                ℹ️ Bạn cần chọn <span className="font-bold text-[#DC2626]">{quantity} phòng cùng loại</span>
               </p>
             </div>
           )}
@@ -913,6 +937,8 @@ export default function HotelDetailPage() {
                 const roomName = room.name;
                 const roomAdults=facts.adults;
                 const roomChildren=facts.children;
+                const availabilityState=availability[room.id];
+                const stayCheck=stayCheckFor(room);
                 return (
                   <div key={room.id} className="grid gap-4 rounded-2xl border border-[#E5E7EB] bg-white p-6 shadow-sm md:grid-cols-[280px_1fr]">
                     {/* Left: Image and Name */}
@@ -995,15 +1021,32 @@ export default function HotelDetailPage() {
                         {/* Column 3: Price */}
                         <div className="text-right border-r border-[#E5E7EB] px-4 py-3 h-full">
                           <p className="text-lg font-bold text-[#DC2626]">{formatPrice(roomPrice)}{roomPrice !== undefined ? " VND" : ""}</p>
-                          {Number(rooms) > 1 && (
-                            <p className="text-xs text-[#6B7280] mt-1">= {formatPrice(roomPrice === undefined ? undefined : roomPrice * Number(rooms))} VND</p>
+                          {quantity > 1 && (
+                            <p className="text-xs text-[#6B7280] mt-1">= {formatPrice(roomPrice === undefined ? undefined : roomPrice * quantity)} VND</p>
                           )}
                           <p className="text-xs text-[#6B7280] mt-1">Giá cơ bản</p>
                         </div>
 
                         {/* Column 4: Quantity */}
                         <div className="text-center border-r border-[#E5E7EB] px-4 py-3 h-full">
-                          <p className="text-sm font-semibold text-[#0F172A]">×{rooms}</p>
+                          {availabilityState?.status === 'ready' && availabilityState.freeRooms > 0 ? (
+                            <select
+                              aria-label={`Số phòng ${room.name}`}
+                              value={quantity <= availabilityState.freeRooms ? quantity : ''}
+                              onChange={(event) => setQuantity(Number(event.target.value))}
+                              className="rounded border border-[#D1D5DB] px-1 py-1 text-sm"
+                            >
+                              {quantity > availabilityState.freeRooms && <option value="" disabled>–</option>}
+                              {Array.from({ length: availabilityState.freeRooms }, (_, index) => index + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+                            </select>
+                          ) : <p className="text-sm font-semibold text-[#0F172A]">×{quantity}</p>}
+                          <p className="mt-1 text-xs text-[#6B7280]" role="status" data-testid="room-availability">
+                            {nights < 1 ? 'Chọn ngày để xem phòng trống'
+                              : availabilityState?.status === 'loading' ? 'Đang kiểm tra phòng trống…'
+                              : availabilityState?.status === 'error' ? 'Chưa kiểm tra được phòng trống'
+                              : availabilityState?.status === 'ready' && availabilityState.freeRooms > 0 ? `Còn ${availabilityState.freeRooms} phòng` : ''}
+                          </p>
+                          {stayCheck.message && nights >= 1 && <p className="mt-1 text-xs font-medium text-[#B45309]">{stayCheck.message}</p>}
                         </div>
 
                         {/* Column 5: Button */}
@@ -1013,9 +1056,9 @@ export default function HotelDetailPage() {
                               setSelectedRoomType(room.id);
                               handleBookRoom(room);
                             }}
-                            disabled={!facts.hasRequiredDetails || Boolean(Number(rooms) > 1 && selectedRoomType && selectedRoomType !== room.id)}
+                            disabled={!facts.hasRequiredDetails || !stayCheck.ok || Boolean(quantity > 1 && selectedRoomType && selectedRoomType !== room.id)}
                             className={`rounded-lg px-4 py-2 text-white text-sm font-semibold shadow transition ${
-                              !facts.hasRequiredDetails || Number(rooms) > 1 && selectedRoomType && selectedRoomType !== room.id
+                              !facts.hasRequiredDetails || !stayCheck.ok || quantity > 1 && selectedRoomType && selectedRoomType !== room.id
                                 ? "bg-[#9CA3AF] cursor-not-allowed"
                                 : "bg-[#2563EB] hover:bg-[#1D4ED8]"
                             }`}
@@ -1778,7 +1821,9 @@ function SignupModal({ onClose, onSwitchToLogin }: { onClose: () => void; onSwit
   const [otpDigits, setOtpDigits] = useState<string[]>(["", "", "", "", "", ""]);
   const [otpLoading, setOtpLoading] = useState(false);
   const [otpError, setOtpError] = useState("");
-  const [authResponse, setAuthResponse] = useState<Awaited<ReturnType<typeof authApi.register>> | null>(null);
+  const [verifiedWithoutSession, setVerifiedWithoutSession] = useState(false);
+  const verifyCooldown = useOtpCooldown();
+  const resendCooldown = useOtpCooldown();
 
   const handleSubmit = async () => {
     if (!fullName || !username || !email || !password || !confirmPassword) {
@@ -1800,14 +1845,13 @@ function SignupModal({ onClose, onSwitchToLogin }: { onClose: () => void; onSwit
     setError("");
 
     try {
-      const response = await authApi.register({
+      await authApi.register({
         fullName,
         username,
         email,
         password,
       });
 
-      setAuthResponse(response);
       setRegisteredEmail(email);
       setStep('verify');
       setOtpDigits(["", "", "", "", "", ""]);
@@ -1830,17 +1874,22 @@ function SignupModal({ onClose, onSwitchToLogin }: { onClose: () => void; onSwit
     setOtpError("");
 
     try {
-      const response = await authApi.verifyOtp(registeredEmail, otpValue);
+      const response = await authApi.verifyOtp(registeredEmail, otpValue, 'REGISTER');
       
       if (response.verified) {
-        if (!authResponse) throw new Error("Vui lòng đăng ký lại trước khi xác thực OTP.");
-        await login(authResponse);
+        if (!response.token) {
+          setVerifiedWithoutSession(true);
+          return;
+        }
+        await login(response);
         location.reload();
       } else {
         setOtpError(response.message || "Xác thực OTP thất bại");
       }
     } catch (err: unknown) {
-      setOtpError(errorMessage(err) || "Xác thực OTP thất bại");
+      const limited = otpRateLimit(err);
+      if (limited) verifyCooldown.block(limited.seconds);
+      setOtpError(limited?.message || errorMessage(err) || "Xác thực OTP thất bại");
     } finally {
       setOtpLoading(false);
     }
@@ -1859,7 +1908,9 @@ function SignupModal({ onClose, onSwitchToLogin }: { onClose: () => void; onSwit
         setOtpError(response.message || "Không thể gửi lại OTP");
       }
     } catch (err: unknown) {
-      setOtpError(errorMessage(err) || "Không thể gửi lại OTP");
+      const limited = otpRateLimit(err);
+      if (limited) resendCooldown.block(limited.seconds);
+      setOtpError(limited?.message || errorMessage(err) || "Không thể gửi lại OTP");
     } finally {
       setOtpLoading(false);
     }
@@ -1907,6 +1958,18 @@ function SignupModal({ onClose, onSwitchToLogin }: { onClose: () => void; onSwit
       lastInput?.focus();
     }
   };
+
+  if (verifiedWithoutSession) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/35 px-4 py-10 sm:py-16">
+        <div className="pointer-events-auto w-full max-w-xl rounded-2xl border border-[#E8E9F1] bg-white/95 p-6 text-center shadow-[0_18px_45px_rgba(0,0,0,0.16)] sm:p-8">
+          <p className="text-xl font-bold text-[#1F2226]">Email đã được xác thực</p>
+          <p className="mt-2 text-sm text-[#656F81]">Vui lòng đăng nhập để tiếp tục.</p>
+          <button type="button" className="mt-6 rounded-lg bg-[#0057FF] px-6 py-3 text-sm font-semibold text-white" onClick={onClose}>Đóng</button>
+        </div>
+      </div>
+    );
+  }
 
   if (step === 'verify') {
     return (
@@ -1975,7 +2038,7 @@ function SignupModal({ onClose, onSwitchToLogin }: { onClose: () => void; onSwit
             <button
               type="button"
               onClick={handleVerifyOtp}
-              disabled={otpLoading || otpDigits.some(d => !d)}
+              disabled={otpLoading || verifyCooldown.blocked || otpDigits.some(d => !d)}
               className="w-full rounded-xl bg-[#0057FF] py-3.5 text-sm font-semibold text-white shadow-sm hover:bg-[#0046CC] disabled:opacity-50 disabled:cursor-not-allowed transition"
             >
               {otpLoading ? (
@@ -1996,7 +2059,7 @@ function SignupModal({ onClose, onSwitchToLogin }: { onClose: () => void; onSwit
               <button
                 type="button"
                 onClick={handleResendOtp}
-                disabled={otpLoading}
+                disabled={otpLoading || resendCooldown.blocked || verifyCooldown.blocked}
                 className="text-sm font-semibold text-[#0057FF] hover:underline disabled:opacity-50 transition"
               >
                 Gửi lại

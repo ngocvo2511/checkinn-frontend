@@ -148,7 +148,7 @@ for(const viewport of [{name:'mobile',width:390,height:844},{name:'desktop',widt
   await page.goto('/community');
   await expect(page.getByTestId('verified-stay-badge')).toHaveText('Đã ở qua Checkinn');
   await expect(page.getByText('Cộng đồng · Chưa xác minh')).toBeVisible();
-  await expect(page.getByRole('link',{name:/Pine Hill/})).toHaveAttribute('href',`/hotel/${hotelId}`);
+  await expect(page.getByRole('link',{name:/Pine Hill/})).toHaveAttribute('href',`/hotel/${hotelId}?pickDates=1`);
   await expect(page.getByText('Đánh giá của cộng đồng')).toHaveCount(0);
   await expect(page.getByText(stayId)).toHaveCount(0);
   await noHorizontalScroll(page);
