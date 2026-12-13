@@ -57,3 +57,89 @@ test('owner keeps applied labels while editing and can request one inclusive day
  expect(seen.filter(url=>url.pathname.endsWith('/summary')).at(-1)?.searchParams.get('to')).toBe('2026-11-08');
  await expect(page.getByText('Từ 2026-11-08 đến 2026-11-08',{exact:true})).toBeVisible();
 });
+
+test('admin dashboard shows an error instead of zeros and retries successfully',async({page})=>{
+ let failPending=true;
+ await page.addInitScript(owner=>{localStorage.setItem('token','synthetic-report-token');localStorage.setItem('user',JSON.stringify({userId:owner,fullName:'Synthetic report actor',role:'ADMIN'}));},owner);
+ await page.route('**/*',async route=>{
+  const url=new URL(route.request().url());
+  if(url.port==='8080'){
+   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
+   if(url.pathname==='/hotels/pending'){
+    if(failPending)return route.fulfill({status:500,headers:cors,json:{message:'synthetic-private-backend-marker'}});
+    return route.fulfill({headers:cors,json:[{},{}]});
+   }
+   if(url.pathname==='/hotels')return route.fulfill({headers:cors,json:Array.from({length:7},()=>({approvedStatus:'APPROVED'}))});
+   if(url.pathname==='/api/user/count')return route.fulfill({headers:cors,json:123});
+   if(url.pathname==='/api/bookings/count/today')return route.fulfill({headers:cors,json:9});
+   return route.fulfill({headers:cors,json:[]});
+  }
+  if(url.origin!=='http://127.0.0.1:3310')return route.abort();
+  if(url.pathname==='/api/auth/session')return route.fulfill({json:null});return route.continue();
+ });
+ await page.goto('/admin/dashboard');
+ const alert=page.getByRole('alert').filter({hasText:'Không tải được số liệu'});
+ await expect(alert).toBeVisible();
+ const stats=page.locator('section').filter({hasText:'Tổng khách sạn đã duyệt'});
+ await expect(stats.getByText('0',{exact:true})).toHaveCount(0);
+ await expect(stats.getByText('—',{exact:true})).toHaveCount(4);
+ await expect(page.getByText('synthetic-private-backend-marker')).toHaveCount(0);
+ failPending=false;
+ await alert.getByRole('button',{name:'Thử lại',exact:true}).click();
+ await expect(alert).toHaveCount(0);
+ await expect(stats.getByText('7',{exact:true})).toBeVisible();
+ await expect(stats.getByText('123',{exact:true})).toBeVisible();
+ await expect(stats.getByText('9',{exact:true})).toBeVisible();
+});
+
+test('admin renders null occupancy and growth as unavailable',async({page})=>{
+ await mock(page,true);
+ await page.route('**/api/reports/admin/summary*',route=>route.fulfill({headers:cors,json:{
+  totalRevenue:50000,totalCommission:11500,commissionRate:0.23,totalBookings:1,systemCancellationRate:0,
+  topHotels:[{hotelId:hotel,hotelName:'Hotel without occupancy',city:'Synthetic city',totalRevenue:50000,bookingCount:1,occupancyRate:null}],regionalBreakdown:[],
+  monthlyGrowth:{currentPeriod:50000,previousPeriod:0,growthRate:null,growthAmount:50000},
+  yearlyGrowth:{currentPeriod:50000,previousPeriod:0,growthRate:null,growthAmount:50000},
+ }}));
+ await page.goto('/admin/reports');
+ const monthly=page.getByText('Tăng trưởng theo tháng (MoM)',{exact:true}).locator('..');
+ const yearly=page.getByText('Tăng trưởng theo năm (YoY)',{exact:true}).locator('..');
+ await expect(monthly.getByText('—',{exact:true})).toBeVisible();
+ await expect(yearly.getByText('—',{exact:true})).toBeVisible();
+ const row=page.getByRole('row').filter({hasText:'Hotel without occupancy'});
+ await expect(row.getByText('—',{exact:true})).toBeVisible();
+ await expect(row.getByText('0.0%',{exact:true})).toHaveCount(0);
+});
+
+test('owner ignores a delayed response for a superseded range',async({page})=>{
+ await mock(page,false);
+ let releaseStale!:()=>void;
+ let staleRequested=false,staleFinished=false;
+ const staleBarrier=new Promise<void>(resolve=>{releaseStale=resolve;});
+ const summaryFor=(hotelName:string)=>({totalRevenue:50000,totalNetRevenue:38500,totalCommission:11500,commissionRate:0.23,hotels:[{hotelId:hotel,hotelName,totalRevenue:50000,averageRevenue:50000,occupancyRate:0,cancellationRate:0,platformCommission:11500,netRevenue:38500}]});
+ await page.route('**/api/reports/owner/summary*',async route=>{
+  const from=new URL(route.request().url()).searchParams.get('from');
+  if(from==='2026-11-08'){
+   staleRequested=true;await staleBarrier;
+   await route.fulfill({headers:cors,json:summaryFor('Stale range hotel')});staleFinished=true;return;
+  }
+  if(from==='2026-11-09')return route.fulfill({headers:cors,json:summaryFor('Current range hotel')});
+  return route.fallback();
+ });
+ await page.goto('/host/revenue');
+ await expect(page.getByText('Synthetic cash hotel').first()).toBeVisible();
+ const inputs=page.locator('input[type=date]');
+ await inputs.first().fill('2026-11-08');await inputs.last().fill('2026-11-08');
+ await page.getByRole('button',{name:'Áp dụng',exact:true}).click();
+ await expect.poll(()=>staleRequested).toBe(true);
+ await expect(page.getByText('Đang tải...',{exact:true})).toBeVisible();
+ await expect(page.getByText('Từ 2026-11-08 đến 2026-11-08',{exact:true})).toHaveCount(0);
+ await expect(page.getByText('Từ 2026-11-01 đến 2026-11-30',{exact:true})).toBeVisible();
+ await inputs.first().fill('2026-11-09');await inputs.last().fill('2026-11-09');
+ await page.getByRole('button',{name:'Áp dụng',exact:true}).click();
+ await expect(page.getByText('Current range hotel').first()).toBeVisible();
+ releaseStale();await expect.poll(()=>staleFinished).toBe(true);
+ await page.waitForTimeout(100);
+ await expect(page.getByText('Stale range hotel')).toHaveCount(0);
+ await expect(page.getByText('Current range hotel').first()).toBeVisible();
+ await expect(page.getByText('Từ 2026-11-09 đến 2026-11-09',{exact:true})).toBeVisible();
+});

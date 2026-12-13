@@ -15,7 +15,7 @@ export default function UserSidebar({ fullName = 'Đang tải...', activeMenu, o
   const { logout } = useAuth();
 
   const handleLogout = async () => {
-    await logout();
+    if (!(await logout())) return;
     if (onLogout) onLogout();
     router.push("/");
   };

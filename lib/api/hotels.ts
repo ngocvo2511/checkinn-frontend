@@ -380,11 +380,31 @@ export const hotelApi = {
   },
 
   // Reject a hotel
-  rejectHotel: async (hotelId: string, note: string): Promise<void> => {
-    await hotelRequest(`${API_BASE_URL}/api/hotel/hotels/${hotelId}/reject`, {
+  rejectHotel: async (hotelId: string, revision: number, note: string): Promise<void> => {
+    await hotelRequest(`${API_BASE_URL}/api/hotel/hotels/${hotelId}/reject?revision=${revision}`, {
       method: 'POST', headers: jsonHeaders(authHeaders()), body: JSON.stringify({ approve: false, note }),
     });
   },
+
+  getLegalChanges: async (hotelId: string): Promise<LegalChange[]> =>
+    readLegalChanges(await hotelJson(await hotelRequest(`${API_BASE_URL}/api/hotel/hotels/${encodeURIComponent(hotelId)}/legal-changes`,
+      { headers: authHeaders(), cache: 'no-store' }))),
+
+  proposeLegalChange: async (hotelId: string, formData: FormData): Promise<LegalChange> =>
+    readLegalChange(await hotelJson(await hotelRequest(`${API_BASE_URL}/api/hotel/hotels/${encodeURIComponent(hotelId)}/legal-changes`,
+      { method: 'POST', headers: authHeaders(), body: formData }))),
+
+  getPendingLegalChanges: async (): Promise<LegalChange[]> =>
+    readLegalChanges(await hotelJson(await hotelRequest(`${API_BASE_URL}/api/hotel/hotels/legal-changes/pending`,
+      { headers: authHeaders(), cache: 'no-store' }))),
+
+  approveLegalChange: async (id: string): Promise<LegalChange> =>
+    readLegalChange(await hotelJson(await hotelRequest(`${API_BASE_URL}/api/hotel/hotels/legal-changes/${encodeURIComponent(id)}/approve`,
+      { method: 'POST', headers: authHeaders() }))),
+
+  rejectLegalChange: async (id: string, reason: string): Promise<LegalChange> =>
+    readLegalChange(await hotelJson(await hotelRequest(`${API_BASE_URL}/api/hotel/hotels/legal-changes/${encodeURIComponent(id)}/reject`,
+      { method: 'POST', headers: jsonHeaders(authHeaders()), body: JSON.stringify({ reason }) }))),
 
   // Activate a hotel
   activateHotel: async (hotelId: string): Promise<void> => {
@@ -591,6 +611,48 @@ export interface PendingHotelDetail {
   faqs?: Array<QuestionResponse & { id?: string }>;
   mediaAssets?: MediaAsset[];
 }
+
+export interface LegalValues { businessLicenseNumber: string | null; taxId: string | null; operationLicenseNumber: string | null; ownerIdentityNumber: string | null }
+export interface LegalDocumentLinks { businessLicenseUrl: string | null; operationLicenseUrl: string | null; ownerIdentityFrontUrl: string | null; ownerIdentityBackUrl: string | null }
+export interface LegalChange {
+  id: string; hotelId: string; hotelName: string | null;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUPERSEDED';
+  reason: string | null; baseRevision: number; createdAt: string; decidedAt: string | null;
+  current: LegalValues; proposed: LegalValues;
+  currentDocuments: LegalDocumentLinks | null; proposedDocuments: LegalDocumentLinks | null;
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const safeLink = (v: unknown): string | null => {
+  if (typeof v !== 'string') return null;
+  try { const u = new URL(v); return ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password ? v : null; }
+  catch { return null; }
+};
+const textOrNull = (v: unknown): string | null => typeof v === 'string' ? v : null;
+const legalValues = (v: unknown): LegalValues => {
+  const r = isRecord(v) ? v : {};
+  return { businessLicenseNumber: textOrNull(r.businessLicenseNumber), taxId: textOrNull(r.taxId),
+    operationLicenseNumber: textOrNull(r.operationLicenseNumber), ownerIdentityNumber: textOrNull(r.ownerIdentityNumber) };
+};
+const legalLinks = (v: unknown): LegalDocumentLinks | null => {
+  if (!isRecord(v)) return null;
+  return { businessLicenseUrl: safeLink(v.businessLicenseUrl), operationLicenseUrl: safeLink(v.operationLicenseUrl),
+    ownerIdentityFrontUrl: safeLink(v.ownerIdentityFrontUrl), ownerIdentityBackUrl: safeLink(v.ownerIdentityBackUrl) };
+};
+export const readLegalChange = (v: unknown): LegalChange => {
+  if (!isRecord(v) || typeof v.id !== 'string' || typeof v.hotelId !== 'string'
+    || !['PENDING', 'APPROVED', 'REJECTED', 'SUPERSEDED'].includes(String(v.status)) || typeof v.createdAt !== 'string') {
+    throw new ReadApiError('INVALID_RESPONSE');
+  }
+  return { id: v.id, hotelId: v.hotelId, hotelName: textOrNull(v.hotelName), status: v.status as LegalChange['status'],
+    reason: textOrNull(v.reason), baseRevision: Number(v.baseRevision) || 0, createdAt: v.createdAt, decidedAt: textOrNull(v.decidedAt),
+    current: legalValues(v.current), proposed: legalValues(v.proposed),
+    currentDocuments: legalLinks(v.currentDocuments), proposedDocuments: legalLinks(v.proposedDocuments) };
+};
+export const readLegalChanges = (v: unknown): LegalChange[] => {
+  if (!Array.isArray(v)) throw new ReadApiError('INVALID_RESPONSE');
+  return v.map(readLegalChange);
+};
 
 export interface HotelVerificationDocuments {
   hotelId: string;

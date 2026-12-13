@@ -1,5 +1,6 @@
 'use client';
 
+import { formatStayDate } from '@/lib/search/stay-dates';
 import { useState, useMemo } from 'react';
 import { BookingResponse } from '@/lib/api/booking';
 import BookingDetailModal from './BookingDetailModal';
@@ -16,14 +17,7 @@ export default function BookingsList({ bookings, isLoading, onBookingUpdated }: 
   const [selectedBooking, setSelectedBooking] = useState<BookingResponse | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  const formatDate = (dateString: string) => {
-    if (!dateString) return 'N/A';
-    return new Date(dateString).toLocaleDateString('vi-VN', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric'
-    });
-  };
+  const formatDate = (dateString: string) => formatStayDate(dateString, 'N/A');
 
   const mapStatusForDisplay = (status: string) => {
     const upperStatus = status?.toUpperCase() || '';
@@ -265,6 +259,7 @@ export default function BookingsList({ bookings, isLoading, onBookingUpdated }: 
       </div>
 
       <BookingDetailModal
+        key={selectedBooking?.id}
         booking={selectedBooking}
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}

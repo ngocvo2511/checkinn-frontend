@@ -19,7 +19,7 @@ test('hotel detail read carries a deadline and maps failures to typed codes with
 test('owner writers are bounded single attempts with safe envelope errors',async()=>{
  const writes=[()=>hotelApi.updateRoomType('room',{name:'Fixture'}),()=>hotelApi.createRoomType({hotelId:'h',name:'n',basePrice:1,capacity:{adults:1,children:0},roomAmount:1}),
   ()=>hotelApi.activateRoomType('room'),()=>hotelApi.deactivateRoomType('room'),()=>hotelApi.updateHotel('hotel',{name:'n',description:'d',starRating:3,cityId:'c',address:{}}),
-  ()=>hotelApi.activateHotel('hotel'),()=>hotelApi.deactivateHotel('hotel'),()=>hotelApi.rejectHotel('hotel','note')];
+  ()=>hotelApi.activateHotel('hotel'),()=>hotelApi.deactivateHotel('hotel'),()=>hotelApi.rejectHotel('hotel',1,'note')];
  for(const write of writes){
   await mocked(async()=>envelope(409,{code:'INVENTORY_APPROVAL_REQUIRED',message:'Cần ADMIN duyệt tồn phòng',requestId:'req-9c'}),async calls=>{
    await assert.rejects(write(),e=>e.name==='ApiRequestError'&&e.status===409&&e.code==='INVENTORY_APPROVAL_REQUIRED'&&e.requestId==='req-9c');

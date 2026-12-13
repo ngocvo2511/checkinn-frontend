@@ -191,10 +191,10 @@ export default function AdminReportsPage() {
                         <p className="text-2xl font-bold text-[#1F2226]">{adminSummary.monthlyGrowth.previousPeriod.toLocaleString('vi-VN')} ₫</p>
                       </div>
                       <div className="text-center">
-                        <p className={`text-3xl font-bold ${adminSummary.monthlyGrowth.growthRate >= 0 ? 'text-[#10B981]' : 'text-[#EF4444]'}`}>
-                          {adminSummary.monthlyGrowth.growthRate >= 0 ? '+' : ''}{adminSummary.monthlyGrowth.growthRate.toFixed(1)}%
+                        <p className={`text-3xl font-bold ${adminSummary.monthlyGrowth.growthRate == null ? 'text-[#656F81]' : adminSummary.monthlyGrowth.growthRate >= 0 ? 'text-[#10B981]' : 'text-[#EF4444]'}`}>
+                          {adminSummary.monthlyGrowth.growthRate == null ? '—' : `${adminSummary.monthlyGrowth.growthRate >= 0 ? '+' : ''}${adminSummary.monthlyGrowth.growthRate.toFixed(1)}%`}
                         </p>
-                        <p className="text-sm text-[#656F81]">{adminSummary.monthlyGrowth.growthRate >= 0 ? 'Tăng' : 'Giảm'} {Math.abs(adminSummary.monthlyGrowth.growthAmount).toLocaleString('vi-VN')} ₫</p>
+                        <p className="text-sm text-[#656F81]">{adminSummary.monthlyGrowth.growthRate == null ? 'Chưa có tỷ lệ so sánh' : `${adminSummary.monthlyGrowth.growthRate >= 0 ? 'Tăng' : 'Giảm'} ${Math.abs(adminSummary.monthlyGrowth.growthAmount).toLocaleString('vi-VN')} ₫`}</p>
                       </div>
                       <div className="text-right">
                         <p className="text-sm text-[#656F81]">Kỳ này</p>
@@ -213,10 +213,10 @@ export default function AdminReportsPage() {
                         <p className="text-2xl font-bold text-[#1F2226]">{adminSummary.yearlyGrowth.previousPeriod.toLocaleString('vi-VN')} ₫</p>
                       </div>
                       <div className="text-center">
-                        <p className={`text-3xl font-bold ${adminSummary.yearlyGrowth.growthRate >= 0 ? 'text-[#10B981]' : 'text-[#EF4444]'}`}>
-                          {adminSummary.yearlyGrowth.growthRate >= 0 ? '+' : ''}{adminSummary.yearlyGrowth.growthRate.toFixed(1)}%
+                        <p className={`text-3xl font-bold ${adminSummary.yearlyGrowth.growthRate == null ? 'text-[#656F81]' : adminSummary.yearlyGrowth.growthRate >= 0 ? 'text-[#10B981]' : 'text-[#EF4444]'}`}>
+                          {adminSummary.yearlyGrowth.growthRate == null ? '—' : `${adminSummary.yearlyGrowth.growthRate >= 0 ? '+' : ''}${adminSummary.yearlyGrowth.growthRate.toFixed(1)}%`}
                         </p>
-                        <p className="text-sm text-[#656F81]">{adminSummary.yearlyGrowth.growthRate >= 0 ? 'Tăng' : 'Giảm'} {Math.abs(adminSummary.yearlyGrowth.growthAmount).toLocaleString('vi-VN')} ₫</p>
+                        <p className="text-sm text-[#656F81]">{adminSummary.yearlyGrowth.growthRate == null ? 'Chưa có tỷ lệ so sánh' : `${adminSummary.yearlyGrowth.growthRate >= 0 ? 'Tăng' : 'Giảm'} ${Math.abs(adminSummary.yearlyGrowth.growthAmount).toLocaleString('vi-VN')} ₫`}</p>
                       </div>
                       <div className="text-right">
                         <p className="text-sm text-[#656F81]">Năm nay</p>
@@ -443,11 +443,12 @@ export default function AdminReportsPage() {
                           <td className="px-4 py-3 text-[#383E48]">{hotel.bookingCount}</td>
                           <td className="px-4 py-3">
                             <span className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                              hotel.occupancyRate == null ? 'bg-[#F1F2F3] text-[#656F81]' :
                               hotel.occupancyRate > 0.8 ? 'bg-[#D1FAE5] text-[#065F46]' :
                               hotel.occupancyRate > 0.5 ? 'bg-[#FEF3C7] text-[#92400E]' :
                               'bg-[#FEE2E2] text-[#991B1B]'
                             }`}>
-                              {(hotel.occupancyRate * 100).toFixed(1)}%
+                              {hotel.occupancyRate == null ? '—' : `${(hotel.occupancyRate * 100).toFixed(1)}%`}
                             </span>
                           </td>
                         </tr>

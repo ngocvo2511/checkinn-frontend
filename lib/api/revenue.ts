@@ -18,7 +18,7 @@ export interface RevenueResponse {
 export interface SummaryResponse {
   totalRevenue: number;
   averageRevenue: number;
-  occupancyRate: number;
+  occupancyRate: number | null;
   cancellationRate: number;
 }
 
@@ -98,7 +98,7 @@ export interface RegionalRevenue {
 export interface GrowthMetrics {
   currentPeriod: number;
   previousPeriod: number;
-  growthRate: number; // Percentage
+  growthRate: number | null; // Percentage
   growthAmount: number;
 }
 

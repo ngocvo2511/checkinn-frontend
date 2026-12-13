@@ -1,6 +1,8 @@
 'use client';
 
+import { formatStayDate } from '@/lib/search/stay-dates';
 import { canRecordOnsiteReceipt } from '@/lib/booking/payment-state';
+import { hostActions, statusChangeErrorMessage } from '@/lib/booking/stay-lifecycle';
 import { useState } from 'react';
 import { BookingResponse } from '@/lib/api/booking';
 import { bookingApi } from '@/lib/api/booking';
@@ -29,17 +31,16 @@ export default function BookingDetailModal({
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [confirmingNoShow, setConfirmingNoShow] = useState(false);
 
   if (!isOpen || !booking) return null;
 
-  const formatDate = (dateString: string) => {
-    if (!dateString) return 'N/A';
-    return new Date(dateString).toLocaleDateString('vi-VN', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric'
-    });
+  const close = () => {
+    setConfirmingNoShow(false);
+    onClose();
   };
+
+  const formatDate = (dateString: string) => formatStayDate(dateString, 'N/A');
 
   const getStatusName = (status: string) => {
     const statusMap: { [key: string]: string } = {
@@ -68,26 +69,7 @@ export default function BookingDetailModal({
 
   const canConfirmPayment = () => canRecordOnsiteReceipt(booking);
 
-  const canChangeStatus = () => {
-    if (!['CONFIRMED', 'CHECKED_IN'].includes(booking.status)) return false;
-
-    if (booking.status === 'CONFIRMED') {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const checkInDate = new Date(booking.checkInDate);
-      checkInDate.setHours(0, 0, 0, 0);
-
-      return checkInDate <= today;
-    }
-
-    return true;
-  };
-
-  const getNextStatus = () => {
-    if (booking.status === 'CONFIRMED') return 'CHECKED_IN';
-    if (booking.status === 'CHECKED_IN') return 'CHECKED_OUT';
-    return null;
-  };
+  const actions = hostActions(booking);
 
   const handleConfirmPayment = async () => {
     setIsConfirmingPayment(true);
@@ -98,7 +80,7 @@ export default function BookingDetailModal({
       setSuccessMessage('Xác nhận thanh toán thành công!');
       setTimeout(() => {
         onBookingUpdated?.();
-        onClose();
+        close();
       }, 1500);
     } catch (error) {
       setPaymentError(error instanceof Error ? error.message : 'Lỗi khi xác nhận thanh toán');
@@ -107,9 +89,7 @@ export default function BookingDetailModal({
     }
   };
 
-  const handleChangeStatus = async (nextStatus: string | null = getNextStatus()) => {
-    if (!nextStatus) return;
-
+  const handleChangeStatus = async (nextStatus: string) => {
     setIsChangingStatus(true);
     setStatusError(null);
     setSuccessMessage(null);
@@ -118,17 +98,16 @@ export default function BookingDetailModal({
       setSuccessMessage('Cập nhật trạng thái thành công!');
       setTimeout(() => {
         onBookingUpdated?.();
-        onClose();
+        close();
       }, 1500);
     } catch (error) {
-      setStatusError(error instanceof Error ? error.message : 'Lỗi khi cập nhật trạng thái');
+      setStatusError(statusChangeErrorMessage(error, 'Lỗi khi cập nhật trạng thái'));
     } finally {
       setIsChangingStatus(false);
     }
   };
 
   const debtAmount = (booking.totalAmount || 0) - (booking.paidAmount || 0);
-  const nextStatus = getNextStatus();
 
   return (
     <>
@@ -136,7 +115,7 @@ export default function BookingDetailModal({
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
           style={backdropStyle}
-          onClick={onClose}
+          onClick={close}
         >
           <div
             className="relative bg-white rounded-2xl shadow-xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden"
@@ -145,7 +124,7 @@ export default function BookingDetailModal({
             <div className="bg-gradient-to-r from-[#0F172A] to-[#1F2937] px-6 py-4 flex items-center justify-between border-b border-[#E8E9F1] flex-shrink-0">
               <h2 className="text-lg font-bold text-white">Chi tiết đơn đặt phòng</h2>
               <button
-                onClick={onClose}
+                onClick={close}
                 className="text-white hover:bg-white hover:bg-opacity-20 rounded-full p-2 transition"
                 aria-label="Đóng"
               >
@@ -272,6 +251,19 @@ export default function BookingDetailModal({
               </div>
             </div>
 
+            {confirmingNoShow && (
+              <div className="absolute inset-0 z-10 flex items-center justify-center bg-gray-900/30 p-4">
+                <div role="dialog" aria-modal="true" aria-label="Xác nhận khách không đến" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
+                  <h3 className="text-lg font-semibold text-[#0F172A]">Đánh dấu khách không đến?</h3>
+                  <p className="mt-2 text-sm text-[#4B5563]">Khách đã thanh toán trước sẽ không được hoàn tiền tự động. Thao tác này không thể hoàn tác tại đây.</p>
+                  <div className="mt-5 flex gap-3">
+                    <button type="button" onClick={() => setConfirmingNoShow(false)} className="flex-1 rounded-lg border border-[#E5E7EB] px-4 py-2 text-sm font-semibold">Quay lại</button>
+                    <button type="button" disabled={isChangingStatus} onClick={() => { setConfirmingNoShow(false); void handleChangeStatus('NO_SHOW'); }} className="flex-1 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white">Xác nhận không đến</button>
+                  </div>
+                </div>
+              </div>
+            )}
+
             <div className="flex gap-3 p-6 border-t border-[#E8E9F1] bg-white flex-shrink-0">
               {canConfirmPayment() && (
                 <button
@@ -283,26 +275,31 @@ export default function BookingDetailModal({
                 </button>
               )}
 
-              {booking.onsiteReservationStatus === 'V1_CONFIRMED' && booking.status === 'CONFIRMED' && canChangeStatus() && (
-                <button onClick={() => void handleChangeStatus('NO_SHOW')} disabled={isChangingStatus}
+              {actions.includes('NO_SHOW') && (
+                <button onClick={() => setConfirmingNoShow(true)} disabled={isChangingStatus}
                   className="flex-1 bg-amber-600 text-white font-semibold py-2 px-4 rounded-lg">Khách không đến</button>
               )}
-              {canChangeStatus() && nextStatus && (
+              {actions.includes('CHECK_IN') && (
                 <button
-                  onClick={() => void handleChangeStatus()}
+                  onClick={() => void handleChangeStatus('CHECKED_IN')}
                   disabled={isChangingStatus}
                   className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 text-white font-semibold py-2 px-4 rounded-lg transition"
                 >
-                  {isChangingStatus
-                    ? 'Đang cập nhật...'
-                    : nextStatus === 'CHECKED_IN'
-                      ? 'Nhận phòng'
-                      : 'Trả phòng'}
+                  {isChangingStatus ? 'Đang cập nhật...' : 'Nhận phòng'}
+                </button>
+              )}
+              {actions.includes('CHECK_OUT') && (
+                <button
+                  onClick={() => void handleChangeStatus('CHECKED_OUT')}
+                  disabled={isChangingStatus}
+                  className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 text-white font-semibold py-2 px-4 rounded-lg transition"
+                >
+                  {isChangingStatus ? 'Đang cập nhật...' : 'Trả phòng'}
                 </button>
               )}
 
               <button
-                onClick={onClose}
+                onClick={close}
                 className="flex-1 bg-[#F3F4F6] hover:bg-[#E5E7EB] text-[#0F172A] font-semibold py-2 px-4 rounded-lg transition"
               >
                 Đóng

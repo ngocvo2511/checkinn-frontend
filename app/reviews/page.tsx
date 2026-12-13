@@ -11,13 +11,11 @@ import { bookingApi, type BookingResponse } from "@/lib/api/booking";
 import { reviewApi, type Review } from "@/lib/api/reviews";
 import { type AuthResponse } from "@/lib/api/auth";
 import hotelApi from "@/lib/api/hotels";
+import { formatStayDate } from "@/lib/search/stay-dates";
 import { CustomerOnlyRoute } from "@/components/CustomerOnlyRoute";
 
 function formatDate(value?: string | Date) {
-  if (!value) return "--";
-  const d = typeof value === "string" ? new Date(value) : value;
-  if (Number.isNaN(d.getTime())) return "--";
-  return d.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
+  return formatStayDate(value instanceof Date ? value.toISOString() : value);
 }
 
 function getRatingColor(value: number) {

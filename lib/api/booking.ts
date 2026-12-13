@@ -46,9 +46,10 @@ export interface CancellationPolicyDetails {
 }
 
 export interface BookingResponse {
-  paidReservationStatus?: "V1_PENDING" | "V1_CONFIRMED" | "V1_REVIEW_REQUIRED" | "V1_RELEASED" | null;
+  paidReservationStatus?: "V1_PENDING" | "V1_CONFIRMED" | "V1_REVIEW_REQUIRED" | "V1_RELEASED" | "V1_REFUND_PENDING" | null;
   onsiteReservationStatus?: "V1_PENDING" | "V1_CONFIRMED" | "V1_RELEASED" | "V1_REVIEW_REQUIRED" | null;
   id: string;
+  userId?: string;
   bookingMode?: 'STANDALONE' | 'ORDER_BACKED' | null;
   orderId?: string | null;
   loyaltyStatus?: 'PENDING' | 'SETTLED' | 'REVERSED' | 'REVIEW_REQUIRED' | null;
@@ -64,6 +65,8 @@ export interface BookingResponse {
   paymentMethod?: string; // HOTEL, VNPAY
   voucherCode?: string;
   voucherDiscount?: number;
+  usedPoints?: number;
+  pointsDiscountAmount?: number;
   contactName: string;
   contactEmail: string;
   contactPhone: string;
@@ -192,6 +195,14 @@ export const bookingApi = {
       headers: { 'Content-Type': 'application/json', ...authHeaders() },
     });
     return handleJsonResponse<PaymentResponse>(res);
+  },
+
+  async cancelBooking(bookingId: string): Promise<void> {
+    const res = await bookingFetch(`${BOOKING_API_BASE}/api/bookings/${encodeURIComponent(bookingId)}`, {
+      method: 'DELETE',
+      headers: { ...authHeaders() },
+    });
+    if (!res.ok) throw await responseError(res);
   },
 
   async updateBookingStatus(bookingId: string, status: string): Promise<BookingResponse> {

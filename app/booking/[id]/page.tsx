@@ -7,6 +7,12 @@ import { useParams, useRouter } from "next/navigation";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { bookingApi, type BookingResponse } from "@/lib/api/booking";
+import CancelBookingControl from "@/components/booking/CancelBookingControl";
+import { useAuth } from "@/hooks/useAuth";
+import PriceBreakdown from "@/components/booking/PriceBreakdown";
+import { canCancelAs } from "@/lib/booking/stay-lifecycle";
+import { formatStayDate } from "@/lib/search/stay-dates";
+import { isOrderBacked } from "@/lib/orders/history";
 import { canStartPayment, onsiteReservationMessage, paidReservationMessage } from "@/lib/booking/payment-state";
 
 const statusColor: Record<string, string> = {
@@ -20,10 +26,7 @@ const statusColor: Record<string, string> = {
 };
 
 function formatDate(value?: string | Date) {
-  if (!value) return "--";
-  const d = typeof value === "string" ? new Date(value) : value;
-  if (Number.isNaN(d.getTime())) return "--";
-  return d.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
+  return formatStayDate(value instanceof Date ? value.toISOString() : value);
 }
 
 function formatCurrency(amount?: number | null) {
@@ -33,6 +36,7 @@ function formatCurrency(amount?: number | null) {
 
 export default function BookingDetailsPage() {
   const router = useRouter();
+  const { user: viewer } = useAuth();
   const params = useParams();
   const id = Array.isArray(params?.id) ? params?.id[0] : (params?.id as string);
 
@@ -117,6 +121,11 @@ export default function BookingDetailsPage() {
                 </div>
                 <h2 className="text-lg font-semibold text-[#0F172A]">{booking.hotelName}</h2>
                 <p className="text-sm text-[#4B5563]">{firstItem?.roomTypeName || "--"}</p>
+                {!isOrderBacked(booking) && canCancelAs(viewer, booking) && (
+                  <div className="mt-3">
+                    <CancelBookingControl booking={booking} onCancelled={() => setRefresh(value => value + 1)} />
+                  </div>
+                )}
               </div>
 
               {/* Dates/guests */}
@@ -153,6 +162,9 @@ export default function BookingDetailsPage() {
               {/* Amounts */}
               <div className="rounded-2xl border border-[#E5E7EB] bg-white shadow-sm p-6">
                 <p className="text-sm font-semibold text-[#0F172A]">Thanh toán</p>
+                {booking.items?.length > 0 && (
+                  <div className="mt-2"><PriceBreakdown booking={booking} /></div>
+                )}
                 <div className="mt-2 text-sm text-[#4B5563] grid gap-1">
                   <span>Tổng tiền: {formatCurrency(Number(booking.totalAmount))}</span>
                   <span>Đã thanh toán: {formatCurrency(Number(booking.paidAmount))}</span>

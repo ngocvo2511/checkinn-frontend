@@ -1,5 +1,5 @@
 'use client';
-import { getAccessToken } from '@/lib/auth/token-store';
+import { getAccessToken, clearSession, browserStorage } from '@/lib/auth/token-store';
 
 import { useEffect, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -7,6 +7,9 @@ import ReviewForm from '@/components/ReviewForm';
 import { ArrowLeft, Hotel, Calendar, Lightbulb, Dot } from 'lucide-react';
 import { bookingApi } from '@/lib/api/booking';
 import { hotelApi } from '@/lib/api/hotels';
+import { ApiRequestError } from '@/lib/api/request-error';
+import { formatStayDate } from '@/lib/search/stay-dates';
+import { loginHref } from '@/lib/community/login';
 
 interface BookingInfo {
   id: string;
@@ -23,6 +26,7 @@ function NewReviewContent() {
   const searchParams = useSearchParams();
   const [bookingInfo, setBookingInfo] = useState<BookingInfo | null>(null);
   const [loading, setLoading] = useState(true);
+  const [accessError, setAccessError] = useState<string | null>(null);
   const [userToken, setUserToken] = useState<string | null>(null);
 
   const bookingId = searchParams.get('bookingId');
@@ -67,7 +71,16 @@ function NewReviewContent() {
         });
       } catch (error) {
         console.error('Error fetching booking info:', error);
-        // Fallback: redirect back if can't load
+        if (error instanceof ApiRequestError && error.status === 401) {
+          const storage = browserStorage();
+          if (storage) clearSession(storage);
+          router.replace(loginHref(reviewNext(bookingId, hotelId)));
+          return;
+        }
+        if (error instanceof ApiRequestError && error.status === 403) {
+          setAccessError(error.message);
+          return;
+        }
         router.push('/booking/history');
       } finally {
         setLoading(false);
@@ -96,13 +109,29 @@ function NewReviewContent() {
     );
   }
 
+  if (accessError) {
+    return (
+      <div className="min-h-screen bg-gradient-to-b from-gray-50 to-white flex items-center justify-center">
+        <div className="text-center">
+          <p role="alert" className="text-gray-600 mb-4">{accessError}</p>
+          <button
+            onClick={() => router.push('/booking/history')}
+            className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+          >
+            Quay lại lịch sử đặt phòng
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (!bookingInfo || !userToken) {
     return (
       <div className="min-h-screen bg-gradient-to-b from-gray-50 to-white flex items-center justify-center">
         <div className="text-center">
           <p className="text-gray-600 mb-4">Vui lòng đăng nhập để đánh giá</p>
           <button
-            onClick={() => router.push('/login')}
+            onClick={() => router.push(loginHref(reviewNext(bookingId, hotelId)))}
             className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
           >
             Đăng nhập
@@ -112,13 +141,7 @@ function NewReviewContent() {
     );
   }
 
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('vi-VN', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-    });
-  };
+  const formatDate = (dateString: string) => formatStayDate(dateString, 'N/A');
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-gray-50 to-white">
@@ -231,6 +254,9 @@ function NewReviewContent() {
     </div>
   );
 }
+
+const reviewNext = (bookingId: string | null, hotelId: string | null) =>
+  `/reviews/new?bookingId=${encodeURIComponent(bookingId ?? '')}&hotelId=${encodeURIComponent(hotelId ?? '')}`;
 
 export default function NewReviewPage() {
   return (

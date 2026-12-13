@@ -67,6 +67,7 @@ for (const action of ['receipt','no-show','future']) {
       await expect(collected).toContainText('1.000.000đ');
     } else {
       await page.getByRole('button',{name:'Khách không đến',exact:true}).click();
+      await page.getByRole('button',{name:'Xác nhận không đến',exact:true}).click();
       await expect.poll(()=>statusWrite).toBe('NO_SHOW');
       expect(receiptCalls).toBe(0);
     }

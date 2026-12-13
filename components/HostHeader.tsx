@@ -10,8 +10,8 @@ export default function HostHeader() {
   const router = useRouter();
   const { user, logout } = useAuth();
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    if (!(await logout())) return;
     router.push('/host');
     setShowMenu(false);
   };
