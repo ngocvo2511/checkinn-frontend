@@ -64,3 +64,25 @@ test('12 account switch/logout isolation and desktop/mobile screenshots',async({
  await page.evaluate(()=>{const user=JSON.parse(localStorage.getItem('user')!);user.userId='22222222-2222-4222-8222-222222222222';user.token='other-synthetic-token';localStorage.setItem('user',JSON.stringify(user));localStorage.setItem('token',user.token);window.dispatchEvent(new Event('checkinn:auth-changed'));});await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.getByText('Thông tin phiên A',{exact:true})).toHaveCount(0);
  await page.evaluate(()=>{localStorage.removeItem('user');localStorage.removeItem('token');window.dispatchEvent(new Event('checkinn:auth-changed'));});await expect(page.getByRole('button',{name:'Mở trợ lý CheckInn'})).toHaveCount(0);
 });
+test('13 phase 6A: Thử lại only on click, exactly once, same message and current revision; disabled offers none',async({page})=>{
+ const posts:{expectedRevision?:unknown;message?:unknown}[]=[];
+ await setup(page,(path,body)=>{
+  if(!path.endsWith('/messages'))return {body:initial};
+  posts.push(body as {expectedRevision?:unknown;message?:unknown});
+  return posts.length===1
+   ? {body:{...initial,revision:1,status:'READ_UNAVAILABLE',outcome:'UNAVAILABLE',message:'Chưa đủ dữ liệu được xác minh để trả lời yêu cầu này.',errors:['DEPENDENCY_UNAVAILABLE'],retryable:true}}
+   : {body:{...initial,revision:2,status:'GROUNDED',outcome:'ANSWER',message:'Kết quả sau khi thử lại',results:[hotel],retryable:false}};
+ });
+ await open(page);await send(page,'Tìm khách sạn ở Đà Lạt');
+ await expect(page.getByText('Chưa lấy được dữ liệu để trả lời; đây không phải kết quả trống.',{exact:false})).toBeVisible();
+ const retry=page.getByRole('button',{name:'Thử lại',exact:true});await expect(retry).toBeVisible();
+ await page.waitForTimeout(1500);expect(posts).toHaveLength(1);
+ await retry.dblclick();
+ await expect(page.getByText('Kết quả sau khi thử lại',{exact:true})).toBeVisible();await page.waitForTimeout(800);
+ expect(posts).toHaveLength(2);expect(posts[1]).toEqual({expectedRevision:1,message:'Tìm khách sạn ở Đà Lạt'});
+ await expect(retry).toHaveCount(0);
+ await setup(page,path=>path.endsWith('/messages')?{status:503,body:{code:'AGENT_DISABLED',retryable:false}}:{body:initial});
+ await open(page);await send(page);
+ await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Trợ lý hiện đang tắt');
+ await expect(page.getByRole('button',{name:'Thử lại',exact:true})).toHaveCount(0);
+});
