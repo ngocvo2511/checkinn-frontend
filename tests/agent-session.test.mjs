@@ -155,3 +155,51 @@ test('phase 6A: AGENT_DISABLED and terminal errors never offer a retry',async()=
   await s.start();await s.send({kind:'messages',message:'x'});assert.equal(s.snapshot().retry,null,code);
  }
 });
+test('phase 7: suggestedReads is optional, filtered to known READ types and deduplicated',()=>{
+ assert.deepEqual(parseConversation(view()).suggestedReads,[]);
+ assert.deepEqual(parseConversation(view(0,{suggestedReads:['CANCELLATION_POLICY','FUTURE_READ','CANCELLATION_POLICY']})).suggestedReads,['CANCELLATION_POLICY']);
+ for(const suggestedReads of ['CANCELLATION_POLICY',[1],null,Array(7).fill('REVIEWS')])assert.throws(()=>parseConversation(view(0,{suggestedReads})));
+});
+test('phase 7: FILTERS proposal shape is catalog codes only, at least one list',()=>{
+ const ok={confirmationType:'FILTERS',amenityCodes:['POOL']};
+ assert.deepEqual(parseConversation(view(0,{pendingProposals:[ok]})).pendingProposals,[ok]);
+ assert.equal(parseConversation(view(0,{pendingProposals:[{confirmationType:'STAY_DATES',checkIn:'2027-01-01',checkOut:'2027-01-02'},{confirmationType:'DESTINATION',cityName:'Huế'},{confirmationType:'FILTERS',accommodationTypes:['VILLA']}]})).pendingProposals.length,3);
+ for(const p of [{confirmationType:'FILTERS'},{confirmationType:'FILTERS',amenityCodes:[]},{confirmationType:'FILTERS',amenityCodes:['hồ bơi']},{confirmationType:'FILTERS',amenityCodes:['POOL','POOL']},
+  {confirmationType:'FILTERS',amenityCodes:['POOL'],labels:['Hồ bơi']},{confirmationType:'FILTERS',amenityCodes:Array.from({length:11},(_,i)=>`A${i}`)}])assert.throws(()=>parseConversation(view(0,{pendingProposals:[p]})));
+});
+test('phase 7: FILTERS confirmation repeats the exact proposal with both keys',async()=>{
+ const original=global.fetch;const calls=[];
+ global.fetch=async(url,init)=>{calls.push({url,...init});return new Response(JSON.stringify(view(1)));};
+ try{await agentRequest('t',id,0,{kind:'confirmations',pending:{confirmationType:'FILTERS',amenityCodes:['POOL']}});
+  assert.ok(calls[0].url.endsWith(`/${id}/confirmations`));
+  assert.deepEqual(JSON.parse(calls[0].body),{expectedRevision:0,confirmationType:'FILTERS',filters:{accommodationTypes:[],amenityCodes:['POOL']}});}finally{global.fetch=original;}
+ let n=0;const pending={confirmationType:'FILTERS',amenityCodes:['POOL']};
+ const s=new AgentSession('t',async()=>view(n++,{pendingProposals:[pending]}));await s.start();
+ assert.equal(await s.send({kind:'confirmations',pending:{confirmationType:'FILTERS',amenityCodes:['GYM']}}),false);assert.equal(n,1);
+ await s.send({kind:'confirmations',pending});assert.equal(n,2);assert.equal(s.snapshot().history[0].text,'Xác nhận bộ lọc');
+});
+test('phase 7: /reads sends exact keys, never a forged reference; policy needs no target',async()=>{
+ const original=global.fetch;const calls=[];
+ global.fetch=async(url,init)=>{calls.push({url,...init});return new Response(JSON.stringify(view(1)));};
+ try{
+  await agentRequest('t',id,0,{kind:'reads',readType:'CANCELLATION_POLICY'});
+  assert.ok(calls[0].url.endsWith(`/${id}/reads`));assert.equal(calls[0].method,'POST');
+  assert.deepEqual(JSON.parse(calls[0].body),{expectedRevision:0,readType:'CANCELLATION_POLICY'});
+  await agentRequest('t',id,0,{kind:'reads',readType:'REVIEWS',reference:ref});
+  assert.deepEqual(JSON.parse(calls[1].body),{expectedRevision:0,readType:'REVIEWS',reference:ref});
+  for(const c of [{kind:'reads',readType:'REVIEWS',reference:'forged'},{kind:'reads',readType:'CANCELLATION_POLICY',reference:ref},{kind:'reads',readType:'CANCEL_BOOKING'}])
+   await assert.rejects(agentRequest('t',id,0,c),e=>e.code==='INVALID_REQUEST');
+  assert.equal(calls.length,2);
+ }finally{global.fetch=original;}
+});
+test('phase 7: session dispatches a READ only for a current card, the current selection, or the general policy',async()=>{
+ const sent=[];let n=0;
+ const s=new AgentSession('t',async(t,i,r,c)=>{if(c)sent.push(c);return view(n++,{results:[{type:'HOTEL',source:'SEARCH_RESULT',reference:ref}]});});await s.start();
+ assert.equal(await s.send({kind:'reads',readType:'REVIEWS',reference:'ref_'+'c'.repeat(32)}),false);
+ assert.equal(await s.send({kind:'reads',readType:'REVIEWS'}),false); // no selection
+ assert.equal(await s.send({kind:'reads',readType:'CANCELLATION_POLICY',reference:ref}),false);
+ assert.equal(sent.length,0);
+ await s.send({kind:'reads',readType:'ROOMS',reference:ref});await s.send({kind:'reads',readType:'CANCELLATION_POLICY'});
+ assert.deepEqual(sent.map(c=>c.readType),['ROOMS','CANCELLATION_POLICY']);
+ assert.deepEqual(s.snapshot().history.filter(h=>h.role==='user').map(h=>h.text),['Xem phòng','Xem chính sách hủy chung']);
+});
