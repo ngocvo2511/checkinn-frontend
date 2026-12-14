@@ -197,6 +197,14 @@ const confirmationBody = (pending: PendingOccupancy | PendingProposal | CancelBo
     : pending.confirmationType === 'FILTERS'
       ? { confirmationType: 'FILTERS', filters: { accommodationTypes: pending.accommodationTypes ?? [], amenityCodes: pending.amenityCodes ?? [] } }
       : { confirmationType: 'DESTINATION', destination: { cityName: pending.cityName } };
+async function agentError(response: Response): Promise<AgentRequestError> {
+  // Read retryable from a copy: responseError consumes the body. Only a literal true counts.
+  let retryable = false;
+  try { const envelope: unknown = await response.clone().json(); retryable = object(envelope) && envelope.retryable === true; } catch { /* non-JSON or unreadable: false */ }
+  const error = await responseError(response);
+  // Use only code/status/retryable from the envelope, never upstream prose.
+  return new AgentRequestError(error.status,error.code,'Không thể xử lý yêu cầu trợ lý.',retryable,error.requestId);
+}
 const root = `${process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080'}/api/agent/conversations`;
 /** Same Bearer transport as existing APIs. Deadline includes body; no POST retry. */
 export async function agentRequest(token: string, id?: string, revision?: number, command?: AgentCommand): Promise<AgentConversation> {
@@ -218,14 +226,7 @@ export async function agentRequest(token: string, id?: string, revision?: number
     ...(id && !command ? {} : { body: JSON.stringify(body) }),
   // Gateway allows 45s for authentication, handoff and the bounded 30s turn.
   }, 50000);
-  if (!response.ok) {
-    // Read retryable from a copy: responseError consumes the body. Only a literal true counts.
-    let retryable = false;
-    try { const envelope: unknown = await response.clone().json(); retryable = object(envelope) && envelope.retryable === true; } catch { /* non-JSON or unreadable: false */ }
-    const error = await responseError(response);
-    // Use only code/status/retryable from the envelope, never upstream prose.
-    throw new AgentRequestError(error.status,error.code,'Không thể xử lý yêu cầu trợ lý.',retryable,error.requestId);
-  }
+  if (!response.ok) throw await agentError(response);
   let value: unknown;
   try { value = await response.json(); } catch (error) {
     if (error instanceof Error && ['AbortError','TimeoutError'].includes(error.name)) throw transportError(error);
@@ -234,4 +235,16 @@ export async function agentRequest(token: string, id?: string, revision?: number
   const result = parseConversation(value);
   if (id && result.conversationId !== id) throw new ApiRequestError(0,'INVALID_RESPONSE','Phiên trả về không khớp.');
   return result;
+}
+/**
+ * Phase 9 {@code DELETE /{id}}: the owner closes the conversation and frees its slot. 204 (closed) and 404 (already gone:
+ * expired, closed before, or not this account's) both mean no slot is held; resolves for both. 409 SESSION_BUSY, 401/403,
+ * 5xx, network errors and timeouts throw: the conversation may still be open, so the caller keeps it. Never retried here.
+ */
+export async function deleteAgentConversation(token: string, id: string): Promise<void> {
+  if (!/^[A-Za-z0-9_-]{22}$/.test(id)) throw new ApiRequestError(400,'INVALID_REQUEST','Phiên không hợp lệ.');
+  const response = await bookingFetch(`${root}/${id}`, { method: 'DELETE', cache: 'no-store', headers: { Authorization: `Bearer ${token}` } }, 15000);
+  if (response.status === 204 || response.status === 404) return;
+  if (response.ok) throw new ApiRequestError(0,'INVALID_RESPONSE','Phản hồi trợ lý không hợp lệ. Hãy tải lại trạng thái.');
+  throw await agentError(response);
 }
