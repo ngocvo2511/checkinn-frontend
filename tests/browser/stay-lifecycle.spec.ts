@@ -149,3 +149,60 @@ test('a pending no-show confirmation does not carry over to the next booking', a
   await expect(page.getByRole('button', { name: 'Xác nhận không đến', exact: true })).toHaveCount(0);
   expect(statusWrites).toBe(0);
 });
+
+test('phase 8: cancel dialog shows the booking-service preview; preview failure still allows cancelling with a note', async ({ page }) => {
+  await guestSession(page);
+  const until = new Date(Date.now() + 86400000).toISOString();
+  const bookings = [booking('b-paid', 'CONFIRMED', { paidAmount: 1600000, freeCancellationUntil: until }),
+    booking('b-review', 'CONFIRMED', { paidAmount: 900000, freeCancellationUntil: until }),
+    booking('b-down', 'PENDING', { freeCancellationUntil: until })];
+  const preview = (id: string, outcome: string, refundAmount: number | null) => ({ bookingId: id, outcome, reasonCode: null, refundAmount,
+    currency: refundAmount == null ? null : 'VND', freeCancellationUntil: until, checkInAt: until, policyVersion: 'STANDARD_24H_V1',
+    pointsReversal: false, evaluatedAt: new Date().toISOString() });
+  const deletes: string[] = [];
+  await page.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    const method = route.request().method();
+    if (url.port === '8080') {
+      if (method === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      if (url.pathname.endsWith('/cancellation-preview')) {
+        const id = url.pathname.split('/')[3];
+        if (id === 'b-paid') return route.fulfill({ headers, json: preview(id, 'CANCELLABLE_FULL_REFUND_REQUEST', 1600000) });
+        if (id === 'b-review') return route.fulfill({ headers, json: preview(id, 'REVIEW_REQUIRED', null) });
+        return route.fulfill({ status: 503, headers, json: { code: 'DEPENDENCY_UNAVAILABLE' } });
+      }
+      if (method === 'DELETE') {
+        const id = url.pathname.split('/').pop()!;
+        deletes.push(id);
+        bookings.find(b => b.id === id)!.status = 'CANCELLED';
+        return route.fulfill({ status: 204, headers });
+      }
+      if (url.pathname === `/api/bookings/user/${userId}`) return route.fulfill({ headers, json: bookings });
+      return route.fulfill({ headers, json: [] });
+    }
+    if (url.origin !== 'http://127.0.0.1:3300') return route.abort();
+    if (url.pathname.startsWith('/api/auth')) return route.fulfill({ json: null });
+    return route.continue();
+  });
+  await page.goto('/booking/history');
+  const cards = page.getByTestId('history-booking');
+  await expect(cards).toHaveCount(3);
+
+  await cards.filter({ hasText: 'b-review' }).getByRole('button', { name: 'Hủy đặt phòng' }).click();
+  await expect(page.getByTestId('cancellation-preview')).toContainText('Đã quá hạn hủy miễn phí');
+  await expect(page.getByRole('button', { name: 'Xác nhận hủy' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Giữ đặt phòng' }).click();
+
+  await cards.filter({ hasText: 'b-paid' }).getByRole('button', { name: 'Hủy đặt phòng' }).click();
+  await expect(page.getByTestId('cancellation-preview')).toContainText('1.600.000');
+  await expect(page.getByTestId('cancellation-preview')).toContainText('Hoàn tiền do quản trị viên xử lý sau khi hủy.');
+  await page.getByRole('button', { name: 'Xác nhận hủy' }).click();
+  await expect(cards.filter({ hasText: 'b-paid' }).getByRole('button', { name: 'Hủy đặt phòng' })).toHaveCount(0);
+
+  await cards.filter({ hasText: 'b-down' }).getByRole('button', { name: 'Hủy đặt phòng' }).click();
+  await expect(page.getByTestId('cancellation-preview')).toContainText('Chưa xem trước được số tiền hoàn');
+  await expect(page.getByTestId('cancellation-preview')).not.toContainText('0 ₫');
+  await page.getByRole('button', { name: 'Xác nhận hủy' }).click();
+  await expect(cards.filter({ hasText: 'b-down' }).getByRole('button', { name: 'Hủy đặt phòng' })).toHaveCount(0);
+  expect(deletes).toEqual(['b-paid', 'b-down']);
+});

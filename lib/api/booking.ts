@@ -134,6 +134,36 @@ function authHeaders(): HeadersInit {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
+/** Phase 8: booking-service decision for DELETE, evaluated now (read-only; same rules as the cancel itself). */
+export const CANCELLATION_OUTCOMES = ['CANCELLABLE_NO_CHARGE','CANCELLABLE_FULL_REFUND_REQUEST','REVIEW_REQUIRED','NOT_CANCELLABLE',
+  'ALREADY_CANCELLED','RECONCILIATION_REQUIRED','ORDER_BACKED'] as const;
+export type CancellationOutcome = typeof CANCELLATION_OUTCOMES[number];
+export interface CancellationPreview {
+  bookingId: string; outcome: CancellationOutcome; reasonCode: string | null;
+  /** Amount of the refund request created on cancel (ADMIN processes it later); null when no refund applies. */
+  refundAmount: number | null; currency: string | null; freeCancellationUntil: string | null; checkInAt: string | null;
+  policyVersion: string | null; pointsReversal: boolean; evaluatedAt: string;
+}
+const instantOrNull = (v: unknown) => v == null || (typeof v === 'string' && v.length <= 40 && !Number.isNaN(Date.parse(v)));
+/** Strict shape check: anything else is INVALID_RESPONSE, never a guessed refund. */
+export function parseCancellationPreview(value: unknown, bookingId: string): CancellationPreview {
+  const invalid = () => { throw new ApiRequestError(0,'INVALID_RESPONSE','Không đọc được dữ liệu xem trước hủy.'); };
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return invalid();
+  const v = value as Record<string, unknown>;
+  if (v.bookingId !== bookingId || typeof v.outcome !== 'string' || !(CANCELLATION_OUTCOMES as readonly string[]).includes(v.outcome)
+    || !(v.reasonCode == null || (typeof v.reasonCode === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(v.reasonCode)))
+    || !(v.refundAmount == null || (typeof v.refundAmount === 'number' && Number.isFinite(v.refundAmount) && v.refundAmount >= 0))
+    || !(v.currency == null || v.currency === 'VND') || !instantOrNull(v.freeCancellationUntil) || !instantOrNull(v.checkInAt)
+    || !(v.policyVersion == null || (typeof v.policyVersion === 'string' && v.policyVersion.length <= 64))
+    || typeof v.pointsReversal !== 'boolean' || typeof v.evaluatedAt !== 'string' || Number.isNaN(Date.parse(v.evaluatedAt))) return invalid();
+  // A refund amount belongs to the full-refund outcome only (and needs its currency).
+  if ((v.outcome === 'CANCELLABLE_FULL_REFUND_REQUEST') !== (v.refundAmount != null) || (v.refundAmount != null && v.currency !== 'VND')) return invalid();
+  return { bookingId, outcome: v.outcome as CancellationOutcome, reasonCode: (v.reasonCode as string) ?? null,
+    refundAmount: (v.refundAmount as number) ?? null, currency: (v.currency as string) ?? null,
+    freeCancellationUntil: (v.freeCancellationUntil as string) ?? null, checkInAt: (v.checkInAt as string) ?? null,
+    policyVersion: (v.policyVersion as string) ?? null, pointsReversal: v.pointsReversal, evaluatedAt: v.evaluatedAt };
+}
+
 export const bookingApi = {
   async getCancellationPolicy(): Promise<CancellationPolicyDetails> {
     return handleJsonResponse<CancellationPolicyDetails>(await bookingFetch(`${BOOKING_API_BASE}/api/bookings/cancellation-policy`));
@@ -195,6 +225,19 @@ export const bookingApi = {
       headers: { 'Content-Type': 'application/json', ...authHeaders() },
     });
     return handleJsonResponse<PaymentResponse>(res);
+  },
+
+  /** GET only (no retry); 8s deadline including the body. */
+  async getCancellationPreview(bookingId: string): Promise<CancellationPreview> {
+    const res = await bookingFetch(`${BOOKING_API_BASE}/api/bookings/${encodeURIComponent(bookingId)}/cancellation-preview`,
+      { headers: { ...authHeaders() }, cache: 'no-store' }, 8000);
+    if (!res.ok) throw await responseError(res);
+    let value: unknown;
+    try { value = await res.json(); } catch (error) {
+      if (error instanceof Error && ['AbortError','TimeoutError'].includes(error.name)) throw transportError(error);
+      throw new ApiRequestError(res.status,'INVALID_RESPONSE','Không đọc được dữ liệu xem trước hủy.');
+    }
+    return parseCancellationPreview(value, bookingId);
   },
 
   async cancelBooking(bookingId: string): Promise<void> {
