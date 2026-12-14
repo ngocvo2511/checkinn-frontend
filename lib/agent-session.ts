@@ -1,7 +1,8 @@
-import { AgentRequestError, BOOKING_READS, agentRequest, deleteAgentConversation, type AgentCommand, type AgentConversation, type ReadType } from './api/agent.ts';
+import { AgentRequestError, BOOKING_READS, UNTARGETED_READS, agentRequest, deleteAgentConversation, type AgentCommand, type AgentConversation, type AgentHistoryEntry, type ReadType } from './api/agent.ts';
 import { ApiRequestError } from './api/request-error.ts';
 
-export interface ChatEntry { role: 'user' | 'assistant'; text: string; view?: AgentConversation }
+/** notice: a small separator line of the widget itself (e.g. after a restored history), not a message. */
+export interface ChatEntry { role: 'user' | 'assistant'; text: string; view?: AgentConversation; notice?: boolean }
 /** retry: the last message, offered again through the explicit "Thử lại" button only (never sent automatically). */
 /** restorePending: the saved conversation could not be loaded (network/5xx); only an explicit "Tải lại" tries again. */
 export interface ChatState { conversation: AgentConversation | null; history: ChatEntry[]; busy: boolean; error: string; needsReload: boolean; denied: boolean; expired: boolean; retry: string | null; restorePending: boolean }
@@ -59,8 +60,22 @@ export const WRITE_DISABLED_MESSAGE = 'Trợ lý hiện chưa hỗ trợ hủy �
 export const CONVERSATION_LIMIT_MESSAGE = 'Bạn đang có quá nhiều cuộc trò chuyện mở. Hãy dùng "Cuộc trò chuyện mới" ở cuộc trò chuyện đang mở, hoặc chờ khoảng 30 phút để các cuộc cũ tự đóng.';
 export const CLOSE_BUSY_MESSAGE = 'Trợ lý đang xử lý yêu cầu trước, hãy thử lại sau giây lát.';
 export const CLOSE_FAILED_MESSAGE = 'Chưa đóng được cuộc trò chuyện; cuộc trò chuyện hiện tại vẫn được giữ. Hãy thử lại sau.';
-/** Shown after a reload restores the open conversation: the server keeps its state, not the earlier message text. */
+/** Shown after a reload restores the open conversation when the server returns no history (older backend, or none yet). */
 export const RESTORED_MESSAGE = 'Đã mở lại cuộc trò chuyện đang dở. Tin nhắn trước không hiển thị lại, nhưng trợ lý vẫn giữ tiêu chí tìm kiếm và lựa chọn hiện tại.';
+/** Phase 9B: small separator under the restored history. Result cards are not repeated; live cards follow from the state. */
+export const RESTORED_SEPARATOR = 'Đã mở lại cuộc trò chuyện đang dở. Thẻ kết quả cũ không hiển thị lại.';
+/** Labels of the READ intents the server stores for a user turn instead of the user's own words (Vietnamese UI copy). */
+const READ_INTENT_LABELS: Record<string,string> = { SEARCH:'Tìm khách sạn', BROWSE:'Xem danh sách khách sạn', DETAIL:'Xem chi tiết khách sạn',
+  ROOM_DETAIL:'Xem chi tiết phòng', ROOMS:'Xem phòng', AVAILABILITY:'Kiểm tra còn phòng', REVIEWS:'Xem đánh giá', LOCATIONS:'Tìm địa điểm',
+  CANCELLATION:'Xem chính sách hủy', CATALOG:'Tra cứu loại hình và tiện ích' };
+/**
+ * Phase 9B: a server history line as a plain-text chat entry. The server never stores the user's prose: a search turn is
+ * "Yêu cầu READ: <INTENT>" (shown as "Yêu cầu: <label>") and a personal command is already a Vietnamese label.
+ */
+export function historyEntry(entry: AgentHistoryEntry): ChatEntry {
+  const intent = entry.role === 'USER' ? /^Yêu cầu READ: ([A-Z_]+)$/.exec(entry.text) : null;
+  return { role: entry.role === 'USER' ? 'user' : 'assistant', text: intent ? `Yêu cầu: ${READ_INTENT_LABELS[intent[1]] ?? 'tra cứu'}` : entry.text };
+}
 export const RESTORE_FAILED_MESSAGE = 'Chưa tải lại được cuộc trò chuyện đang mở. Hãy bấm "Tải lại cuộc trò chuyện"; không có thao tác nào được gửi lại.';
 export const agentErrorMessage = (error: ApiRequestError) => {
   if (error.code === 'WRITE_DISABLED') return WRITE_DISABLED_MESSAGE;
@@ -91,8 +106,10 @@ export const agentViewNotice = (view: AgentConversation): { kind: AgentNoticeKin
   return { kind: 'UNVERIFIED', text: 'Một phần dữ liệu chưa thể xác minh. Hãy yêu cầu kiểm tra lại; đây không phải kết quả trống.' };
 };
 /**
- * Scoped to the authenticated widget mount. Chat history is memory only; the snapshot restored after a reload is state,
- * never recovered chat history. Only the conversation ID is kept across reloads (see {@link ConversationMemory}).
+ * Scoped to the authenticated widget mount. Chat history is memory only; after a reload it is rebuilt from the server's
+ * GET history (text only) and never written to any browser storage. Only the conversation ID is kept across reloads
+ * (see {@link ConversationMemory}). Phase 9B: opening the widget calls nothing; the first message (or untargeted READ)
+ * creates the conversation and is then sent once.
  */
 export class AgentSession {
   private state: ChatState = { conversation:null, history:[], busy:false, error:'', needsReload:false, denied:false, expired:false, retry:null, restorePending:false };
@@ -106,6 +123,7 @@ export class AgentSession {
   private memoryReady: Promise<ConversationMemory | null>;
   private memory: ConversationMemory | null = null;
   private restoring: Promise<void> | null = null;
+  private creating: Promise<void> | null = null;
   constructor(token: string, transport: Transport = agentRequest, options: AgentSessionOptions = {}) {
     this.token=token; this.transport=transport; this.remove=options.remove ?? deleteAgentConversation;
     this.memoryReady=Promise.resolve(options.memory ?? null);
@@ -147,7 +165,8 @@ export class AgentSession {
     const n=++this.sequence; this.set({busy:true,error:''});
     try {
       const v=await this.transport(this.token,id);
-      if(this.current(n) && this.accept(v,false)) this.set({history:[{role:'assistant',text:RESTORED_MESSAGE}]});
+      if(this.current(n) && this.accept(v,false)) this.set({history:v.history?.length
+        ? [...v.history.map(historyEntry),{role:'assistant',text:RESTORED_SEPARATOR,notice:true}] : [{role:'assistant',text:RESTORED_MESSAGE}]});
     } catch(value) {
       if(!this.current(n)) return;
       const error=value instanceof ApiRequestError ? value : new ApiRequestError(0,'NETWORK','');
@@ -166,8 +185,15 @@ export class AgentSession {
     finally { if(this.current(n)) this.set({busy:false}); }
   }
   async send(command: AgentCommand) {
-    // No open conversation (none yet, closed, or expired): a message creates one first, as opening the widget does.
-    if (!this.state.conversation && command.kind==='messages' && command.message.trim() && !this.state.busy) await this.start();
+    // No open conversation (none yet, closed, or expired): a message or an untargeted READ (Đơn của tôi, general policy)
+    // creates one first and is then sent once. A failed create leaves nothing sent; the caller keeps the draft.
+    // A second send while that create runs (double click) is refused: it would ride on the new conversation as a duplicate.
+    if (!this.state.conversation && (command.kind==='messages' ? !!command.message.trim()
+      : command.kind==='reads' && !command.reference && UNTARGETED_READS.includes(command.readType))) {
+      if (this.creating || this.state.busy) return false;
+      this.creating=this.start();
+      try { await this.creating; } finally { this.creating=null; }
+    }
     const view=this.state.conversation;
     if (!view || this.state.denied || this.state.expired || this.state.needsReload || this.disposed) return false;
     if (this.state.busy && command.kind!=='messages') return false;
@@ -239,6 +265,11 @@ export class AgentSession {
       else this.set({error:error.code==='SESSION_BUSY' ? CLOSE_BUSY_MESSAGE : CLOSE_FAILED_MESSAGE});
       return false;
     } finally { if(this.current(n)) this.set({busy:false}); }
+  }
+  /** Phase 9B: clears an error shown without a conversation (e.g. a refused create): back to the empty widget, no request. */
+  dismiss() {
+    if (this.state.conversation || this.state.busy || this.state.denied || this.state.restorePending || this.disposed) return;
+    this.set({error:'',expired:false,retry:null});
   }
   async reload() {
     if (!this.state.conversation || this.state.busy || this.state.denied || this.disposed) return;

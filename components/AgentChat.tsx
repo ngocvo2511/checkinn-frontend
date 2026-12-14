@@ -144,8 +144,10 @@ function Chat({token,subject}:{token:string;subject:string}) {
   const read:Read=(readType,reference)=>void session.send({kind:'reads',readType,...(reference ? {reference} : {})} as AgentCommand);
   const confirmCancel=(confirmationId:string)=>void session.send({kind:'confirmations',pending:{confirmationType:'CANCEL_BOOKING',confirmationId}});
   const idle=!state.busy && !state.needsReload;
-  // No conversation and nothing wrong (none yet, or just closed): the next message creates one.
+  // No conversation and nothing wrong (none yet, or just closed): opening the widget calls nothing; the next message creates one.
   const fresh=!v && !state.busy && !state.denied && !state.restorePending && !state.error;
+  // Phase 9B: typing stays possible without a conversation (also after a refused create: the draft is kept for a deliberate resend).
+  const composable=v ? true : !state.busy && !state.restorePending;
   const startNew=()=>{
     if(!v || state.busy) return;
     // A pending cancellation card is dropped with the conversation: ask once before closing (the booking is unchanged).
@@ -162,12 +164,12 @@ function Chat({token,subject}:{token:string;subject:string}) {
   const proposalAction=(type:string)=>type==='STAY_DATES' ? 'Xác nhận ngày lưu trú' : type==='DESTINATION' ? 'Xác nhận điểm đến' : 'Xác nhận bộ lọc';
   const proposalHint=(type:string)=>type==='STAY_DATES' ? 'Muốn sửa? Hãy nhập lại ngày nhận và trả phòng.' : type==='DESTINATION' ? 'Muốn sửa? Hãy nhập lại tỉnh/thành phố cần tìm.' : 'Mã lấy từ danh mục hiện có. Muốn sửa? Hãy nhập lại loại hình hoặc tiện ích cần tìm.';
   return <div className="fixed bottom-4 right-4 z-[90] text-[#2B3037] sm:bottom-6 sm:right-6">
-    <button ref={launcher} type="button" aria-label="Mở trợ lý CheckInn" aria-expanded={open} aria-controls="checkinn-chat" className={`${open?'hidden':'flex'} items-center gap-2 rounded-full bg-[#0057FF] px-5 py-4 font-semibold text-white shadow-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600`} onClick={()=>{setOpen(true);if(!state.conversation && !state.busy && !state.denied && !state.restorePending) void session.start();}}><MessageCircle size={22}/>Trợ lý CheckInn</button>
+    <button ref={launcher} type="button" aria-label="Mở trợ lý CheckInn" aria-expanded={open} aria-controls="checkinn-chat" className={`${open?'hidden':'flex'} items-center gap-2 rounded-full bg-[#0057FF] px-5 py-4 font-semibold text-white shadow-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600`} onClick={()=>setOpen(true)}><MessageCircle size={22}/>Trợ lý CheckInn</button>
     {open && <section id="checkinn-chat" role="dialog" aria-label="Trợ lý CheckInn" onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();close();}}} className="flex h-[min(680px,calc(100dvh-2rem))] w-[calc(100vw-2rem)] max-w-[410px] flex-col overflow-hidden rounded-2xl border border-[#DDDFE3] bg-[#F7F8FA] shadow-2xl">
       <header className="flex items-center justify-between bg-[#0057FF] px-4 py-3 text-white"><div><h2 className="font-semibold">Trợ lý CheckInn</h2><p className="text-xs text-blue-100">Tìm nơi nghỉ phù hợp với bạn</p></div><div className="flex items-center">{v && <button type="button" disabled={state.busy} onClick={startNew} className="mr-1 rounded-full border border-white/60 px-3 py-1 text-xs font-medium hover:bg-white/20 disabled:opacity-50">Cuộc trò chuyện mới</button>}<button type="button" aria-label="Thu nhỏ chatbot" onClick={close} className="rounded p-2 hover:bg-white/20"><Minus size={18}/></button><button type="button" aria-label="Đóng chatbot" onClick={close} className="rounded p-2 hover:bg-white/20"><X size={18}/></button></div></header>
       <div className="flex-1 space-y-3 overflow-y-auto p-4" role="log" aria-label="Tin nhắn" aria-live="polite">
         <div className="rounded-xl bg-white p-3 text-sm"><p>Xin chào! Tôi có thể giúp tìm khách sạn, xem phòng, đánh giá và so sánh các lựa chọn.</p><p className="mt-2 text-xs text-slate-600">Trợ lý tra cứu thông tin, chưa giữ phòng và không tự đặt phòng hay thanh toán. Trợ lý chỉ hủy đơn của bạn khi bạn bấm &quot;Xác nhận hủy&quot;; hoàn tiền do quản trị viên xử lý.</p></div>
-        {state.history.map((entry,i)=><div key={i} className={entry.role==='user' ? 'ml-8 rounded-xl bg-blue-100 p-3 text-sm' : 'mr-1 rounded-xl bg-white p-3 text-sm'}><p className="whitespace-pre-wrap break-words">{entry.text}</p>{entry.view && <Answer view={entry.view} active={!state.busy && !state.needsReload && v?.revision===entry.view.revision && v===entry.view} select={reference=>void session.send({kind:'selections',reference})} read={read} confirm={confirmCancel}/>}</div>)}
+        {state.history.map((entry,i)=>entry.notice ? <p key={i} role="note" className="border-t border-[#DDDFE3] pt-2 text-center text-xs text-slate-500">{entry.text}</p> : <div key={i} className={entry.role==='user' ? 'ml-8 rounded-xl bg-blue-100 p-3 text-sm' : 'mr-1 rounded-xl bg-white p-3 text-sm'}><p className="whitespace-pre-wrap break-words">{entry.text}</p>{entry.view && <Answer view={entry.view} active={!state.busy && !state.needsReload && v?.revision===entry.view.revision && v===entry.view} select={reference=>void session.send({kind:'selections',reference})} read={read} confirm={confirmCancel}/>}</div>)}
         {state.busy && <p role="status" className="text-sm text-slate-600">Đang xử lý yêu cầu…</p>}
         <div ref={bottom}/>
       </div>
@@ -178,8 +180,12 @@ function Chat({token,subject}:{token:string;subject:string}) {
         {state.retry && v && !state.busy && !state.needsReload && !state.denied && <button type="button" onClick={()=>void session.retry()} className="rounded-lg bg-blue-50 px-3 py-2 font-medium text-[#0057FF]">Thử lại</button>}
         {state.needsReload && <button type="button" disabled={state.busy} onClick={()=>void session.reload()} className="text-[#0057FF] underline">Tải lại trạng thái (không gửi lại)</button>}
         {state.restorePending && !state.busy && <button type="button" onClick={()=>void session.retryRestore()} className="text-[#0057FF] underline">Tải lại cuộc trò chuyện (không gửi lại)</button>}
-        {!v && !state.denied && !state.busy && !state.restorePending && !!state.error && <button type="button" onClick={()=>void session.start()} className="text-[#0057FF] underline">{state.expired?'Bắt đầu phiên mới':'Thử tạo phiên lại'}</button>}
-        {fresh && state.history.length===0 && <Suggestions disabled={false} send={text=>{draftVersion.current++;setDraft(text);void send(text);}}/>}
+        {/* Phase 9B: clears the notice only; the next message creates the conversation (no empty conversation is created). */}
+        {!v && !state.denied && !state.busy && !state.restorePending && !!state.error && <button type="button" onClick={()=>session.dismiss()} className="text-[#0057FF] underline">{state.expired?'Bắt đầu phiên mới':'Đóng thông báo'}</button>}
+        {fresh && state.history.length===0 && <>
+          <Suggestions disabled={false} send={text=>{draftVersion.current++;setDraft(text);void send(text);}}/>
+          <button type="button" onClick={()=>read('MY_BOOKINGS')} className="text-xs text-[#0057FF] underline">{READ_LABELS.MY_BOOKINGS}</button>
+        </>}
         {v && <>
           {pending && <div className="rounded-lg bg-blue-50 p-2"><p>{pending.adults} người lớn · {pending.children} trẻ em · {pending.rooms} phòng</p><button type="button" disabled={state.busy || state.needsReload} className="mt-1 font-medium text-[#0057FF] disabled:opacity-40" onClick={()=>void session.send({kind:'confirmations',pending})}>Xác nhận số khách và số phòng</button><p className="text-xs">Muốn sửa? Hãy nhập lại số khách và số phòng.</p></div>}
           {proposals.map(proposal=><div key={proposal.confirmationType} className="rounded-lg bg-blue-50 p-2">
@@ -200,7 +206,7 @@ function Chat({token,subject}:{token:string;subject:string}) {
         </>}
         <form onSubmit={e=>{e.preventDefault();void send();}} className="flex items-end gap-2">
           <label className="sr-only" htmlFor="checkinn-chat-input">Tin nhắn cho trợ lý</label><textarea ref={input} id="checkinn-chat-input" value={draft} onChange={e=>{draftVersion.current++;setDraft(e.target.value);}} maxLength={4096} rows={2} placeholder="Bạn muốn nghỉ ở đâu?" className="min-w-0 flex-1 resize-none rounded-xl border border-[#DDDFE3] p-2 focus:outline-[#0057FF]" onKeyDown={e=>{if(e.key==='Enter' && !e.shiftKey && !e.nativeEvent.isComposing){e.preventDefault();void send();}}}/>
-          <button type="submit" aria-label="Gửi tin nhắn" disabled={(!v && !fresh) || state.needsReload || state.denied || !draft.trim() || new TextEncoder().encode(draft).length>4096} className="rounded-xl bg-[#0057FF] p-3 text-white disabled:opacity-40"><Send size={18}/></button>
+          <button type="submit" aria-label="Gửi tin nhắn" disabled={!composable || state.needsReload || state.denied || !draft.trim() || new TextEncoder().encode(draft).length>4096} className="rounded-xl bg-[#0057FF] p-3 text-white disabled:opacity-40"><Send size={18}/></button>
         </form>
         {new TextEncoder().encode(draft).length>4096 && <p role="alert">Tin nhắn vượt quá 4096 byte. Hãy rút ngắn nội dung.</p>}
       </div>

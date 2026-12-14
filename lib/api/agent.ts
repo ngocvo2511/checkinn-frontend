@@ -66,6 +66,18 @@ export interface AgentConversation {
   suggestedReads: ReadType[];
   /** Phase 8 (absent from older backends: [] / null). */
   bookings: AgentBookingCard[]; pendingWrite: AgentPendingWrite | null; writeResult: AgentWriteResult | null;
+  /**
+   * Phase 9B, GET /{id} only: the stored text history (oldest first, at most 8, PII-masked by the server). Absent from
+   * older backends and from every other response; a malformed list is dropped (no history), never a failed snapshot.
+   */
+  history?: AgentHistoryEntry[];
+}
+export interface AgentHistoryEntry { role: 'USER' | 'ASSISTANT'; text: string }
+/** Bounds of a history line: the server keeps at most 8; a request is at most 4096 bytes, an answer is bounded by the 1 MiB state; 16000 characters is far above any template answer. */
+export const MAX_HISTORY_ENTRIES = 8, MAX_HISTORY_TEXT = 16000;
+export function validHistory(v: unknown): v is AgentHistoryEntry[] {
+  return Array.isArray(v) && v.length <= MAX_HISTORY_ENTRIES && v.every(e => object(e) && Object.keys(e).length === 2
+    && (e.role === 'USER' || e.role === 'ASSISTANT') && typeof e.text === 'string' && e.text.length <= MAX_HISTORY_TEXT);
 }
 /** Agent error with the envelope's retryable advice (false when absent or not a boolean: older backends, Gateway errors). */
 export class AgentRequestError extends ApiRequestError {
@@ -181,7 +193,8 @@ export function parseConversation(value: unknown): AgentConversation {
   const suggestedReads = [...new Set(((value.suggestedReads ?? []) as string[]).filter((t): t is ReadType => (READ_TYPES as readonly string[]).includes(t)))];
   return { ...(value as unknown as AgentConversation), retryable: value.retryable === true, suggestedReads,
     bookings: (value.bookings ?? []) as AgentBookingCard[], pendingWrite: (value.pendingWrite ?? null) as AgentPendingWrite | null,
-    writeResult: (value.writeResult ?? null) as AgentWriteResult | null };
+    writeResult: (value.writeResult ?? null) as AgentWriteResult | null,
+    history: validHistory(value.history) ? value.history.map(e => ({ role: e.role, text: e.text })) : undefined };
 }
 export type AgentCommand = { kind: 'messages'; message: string } | { kind: 'selections'; reference: string }
   /** CANCEL_BOOKING: only the server-issued confirmationId of the current pendingWrite (button click, never text). */
