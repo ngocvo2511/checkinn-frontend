@@ -1,10 +1,49 @@
-import { AgentRequestError, BOOKING_READS, agentRequest, type AgentCommand, type AgentConversation, type ReadType } from './api/agent.ts';
+import { AgentRequestError, BOOKING_READS, UNTARGETED_READS, agentRequest, deleteAgentConversation, type AgentCommand, type AgentConversation, type AgentHistoryEntry, type ReadType } from './api/agent.ts';
 import { ApiRequestError } from './api/request-error.ts';
 
-export interface ChatEntry { role: 'user' | 'assistant'; text: string; view?: AgentConversation }
+/** notice: a small separator line of the widget itself (e.g. after a restored history), not a message. */
+export interface ChatEntry { role: 'user' | 'assistant'; text: string; view?: AgentConversation; notice?: boolean }
 /** retry: the last message, offered again through the explicit "Thử lại" button only (never sent automatically). */
-export interface ChatState { conversation: AgentConversation | null; history: ChatEntry[]; busy: boolean; error: string; needsReload: boolean; denied: boolean; expired: boolean; retry: string | null }
+/** restorePending: the saved conversation could not be loaded (network/5xx); only an explicit "Tải lại" tries again. */
+export interface ChatState { conversation: AgentConversation | null; history: ChatEntry[]; busy: boolean; error: string; needsReload: boolean; denied: boolean; expired: boolean; retry: string | null; restorePending: boolean }
 type Transport = typeof agentRequest;
+type Remove = typeof deleteAgentConversation;
+const CONVERSATION_ID = /^[A-Za-z0-9_-]{22}$/;
+/** The single sessionStorage key of the widget. Its value holds the conversation ID and an account hash: nothing else. */
+export const CONVERSATION_STORAGE_KEY = 'checkinn.agent.conversation';
+type IdStorage = Pick<Storage,'getItem'|'setItem'|'removeItem'>;
+/** One-way account key: SHA-256 of the authenticated subject, truncated (never the e-mail, token or raw subject). */
+export async function accountKey(subject: string) {
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(`checkinn-agent:${subject}`));
+  return Array.from(new Uint8Array(digest).slice(0,16), b => b.toString(16).padStart(2,'0')).join('');
+}
+/**
+ * Phase 9: the open conversation of this tab survives a reload (F5). sessionStorage is per tab, so two tabs keep two
+ * conversations. Only {account, conversationId} is stored: no token, chat text, criteria or booking data. Another
+ * account's or a malformed entry is removed, never used. Storage failures (private mode, quota) are ignored.
+ */
+export class ConversationMemory {
+  private readonly storage: IdStorage | null;
+  private readonly account: string;
+  constructor(storage: IdStorage | null, account: string) { this.storage=storage; this.account=account; }
+  load(): string | null {
+    let value: unknown = null;
+    try { const raw = this.storage?.getItem(CONVERSATION_STORAGE_KEY); if (!raw) return null; value = JSON.parse(raw); } catch { /* unreadable */ }
+    const entry = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
+    if (entry && Object.keys(entry).length === 2 && entry.account === this.account && typeof entry.conversationId === 'string' && CONVERSATION_ID.test(entry.conversationId))
+      return entry.conversationId;
+    this.clear();
+    return null;
+  }
+  save(conversationId: string) {
+    if (!CONVERSATION_ID.test(conversationId)) return;
+    try { this.storage?.setItem(CONVERSATION_STORAGE_KEY, JSON.stringify({ account: this.account, conversationId })); } catch { /* not kept: next reload starts fresh */ }
+  }
+  clear() { forgetConversation(this.storage); }
+}
+/** Sign-out (and a refresh failure that signs out): the stored ID goes with the session. */
+export function forgetConversation(storage: IdStorage | null) { try { storage?.removeItem(CONVERSATION_STORAGE_KEY); } catch { /* nothing kept */ } }
+export interface AgentSessionOptions { remove?: Remove; memory?: Promise<ConversationMemory | null> | ConversationMemory | null }
 /** User-visible history line for a confirmation action (Vietnamese UI copy). */
 const confirmationLabel = (type: string) => type==='CANCEL_BOOKING' ? 'Xác nhận hủy' : type==='STAY_DATES' ? 'Xác nhận ngày lưu trú' : type==='DESTINATION' ? 'Xác nhận điểm đến' : type==='FILTERS' ? 'Xác nhận bộ lọc' : 'Xác nhận số khách và số phòng';
 /** Button and history copy for a typed READ (Vietnamese UI copy). */
@@ -18,9 +57,31 @@ export const AGENT_DISABLED_MESSAGE = 'Trợ lý hiện đang tắt. Bạn vẫn
 export const CANCEL_UNCERTAIN_MESSAGE = 'Chưa xác định được kết quả hủy. Đừng bấm lại: trạng thái đang được tải lại; hãy kiểm tra trang Lịch sử đặt phòng trước khi thử lại.';
 export const SIGNED_OUT_MESSAGE = 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
 export const WRITE_DISABLED_MESSAGE = 'Trợ lý hiện chưa hỗ trợ hủy đơn. Bạn có thể hủy ở trang Lịch sử đặt phòng.';
+export const CONVERSATION_LIMIT_MESSAGE = 'Bạn đang có quá nhiều cuộc trò chuyện mở. Hãy dùng "Cuộc trò chuyện mới" ở cuộc trò chuyện đang mở, hoặc chờ khoảng 30 phút để các cuộc cũ tự đóng.';
+export const CLOSE_BUSY_MESSAGE = 'Trợ lý đang xử lý yêu cầu trước, hãy thử lại sau giây lát.';
+export const CLOSE_FAILED_MESSAGE = 'Chưa đóng được cuộc trò chuyện; cuộc trò chuyện hiện tại vẫn được giữ. Hãy thử lại sau.';
+/** Shown after a reload restores the open conversation when the server returns no history (older backend, or none yet). */
+export const RESTORED_MESSAGE = 'Đã mở lại cuộc trò chuyện đang dở. Tin nhắn trước không hiển thị lại, nhưng trợ lý vẫn giữ tiêu chí tìm kiếm và lựa chọn hiện tại.';
+/** Phase 9B: small separator under the restored history. Result cards are not repeated; live cards follow from the state. */
+export const RESTORED_SEPARATOR = 'Đã mở lại cuộc trò chuyện đang dở. Thẻ kết quả cũ không hiển thị lại.';
+/** Labels of the READ intents the server stores for a user turn instead of the user's own words (Vietnamese UI copy). */
+const READ_INTENT_LABELS: Record<string,string> = { SEARCH:'Tìm khách sạn', BROWSE:'Xem danh sách khách sạn', DETAIL:'Xem chi tiết khách sạn',
+  ROOM_DETAIL:'Xem chi tiết phòng', ROOMS:'Xem phòng', AVAILABILITY:'Kiểm tra còn phòng', REVIEWS:'Xem đánh giá', LOCATIONS:'Tìm địa điểm',
+  CANCELLATION:'Xem chính sách hủy', CATALOG:'Tra cứu loại hình và tiện ích' };
+/**
+ * Phase 9B: a server history line as a plain-text chat entry. The server never stores the user's prose: a search turn is
+ * "Yêu cầu READ: <INTENT>" (shown as "Yêu cầu: <label>") and a personal command is already a Vietnamese label.
+ */
+export function historyEntry(entry: AgentHistoryEntry): ChatEntry {
+  const intent = entry.role === 'USER' ? /^Yêu cầu READ: ([A-Z_]+)$/.exec(entry.text) : null;
+  return { role: entry.role === 'USER' ? 'user' : 'assistant', text: intent ? `Yêu cầu: ${READ_INTENT_LABELS[intent[1]] ?? 'tra cứu'}` : entry.text };
+}
+export const RESTORE_FAILED_MESSAGE = 'Chưa tải lại được cuộc trò chuyện đang mở. Hãy bấm "Tải lại cuộc trò chuyện"; không có thao tác nào được gửi lại.';
 export const agentErrorMessage = (error: ApiRequestError) => {
   if (error.code === 'WRITE_DISABLED') return WRITE_DISABLED_MESSAGE;
   if (error.code === 'SELECTION_NOT_ADMITTED') return 'Lựa chọn đã hết hạn hoặc không còn hợp lệ. Hãy tìm lại và chọn khách sạn, yêu cầu danh sách phòng mới rồi chọn lại. Hiệu lực 30 giây tính từ lần tra cứu gốc.';
+  // Before the generic 429 branch: the owner's open-conversation limit, with what to do about it.
+  if (error.code === 'CONVERSATION_LIMIT') return CONVERSATION_LIMIT_MESSAGE;
   if (error.code === 'CONFIRMATION_NOT_ADMITTED') return 'Thông tin cần xác nhận đã thay đổi. Hãy xem trạng thái mới.';
   if (error.status === 401) return SIGNED_OUT_MESSAGE;
   if (error.status === 403) return 'Tài khoản không có quyền dùng trợ lý.';
@@ -44,16 +105,29 @@ export const agentViewNotice = (view: AgentConversation): { kind: AgentNoticeKin
   if (view.retryable) return { kind: 'BUSY', text: 'Trợ lý đang bận hoặc tạm lỗi nên chưa trả lời được; đây không phải kết quả trống. Hãy thử lại sau ít giây.' };
   return { kind: 'UNVERIFIED', text: 'Một phần dữ liệu chưa thể xác minh. Hãy yêu cầu kiểm tra lại; đây không phải kết quả trống.' };
 };
-/** Memory only, scoped to the authenticated widget mount. Snapshot is state, never recovered chat history. */
+/**
+ * Scoped to the authenticated widget mount. Chat history is memory only; after a reload it is rebuilt from the server's
+ * GET history (text only) and never written to any browser storage. Only the conversation ID is kept across reloads
+ * (see {@link ConversationMemory}). Phase 9B: opening the widget calls nothing; the first message (or untargeted READ)
+ * creates the conversation and is then sent once.
+ */
 export class AgentSession {
-  private state: ChatState = { conversation:null, history:[], busy:false, error:'', needsReload:false, denied:false, expired:false, retry:null };
+  private state: ChatState = { conversation:null, history:[], busy:false, error:'', needsReload:false, denied:false, expired:false, retry:null, restorePending:false };
   private listeners = new Set<() => void>();
   private sequence = 0;
   private generation = 0;
   private disposed = false;
   private token: string;
   private transport: Transport;
-  constructor(token: string, transport: Transport = agentRequest) { this.token=token; this.transport=transport; }
+  private remove: Remove;
+  private memoryReady: Promise<ConversationMemory | null>;
+  private memory: ConversationMemory | null = null;
+  private restoring: Promise<void> | null = null;
+  private creating: Promise<void> | null = null;
+  constructor(token: string, transport: Transport = agentRequest, options: AgentSessionOptions = {}) {
+    this.token=token; this.transport=transport; this.remove=options.remove ?? deleteAgentConversation;
+    this.memoryReady=Promise.resolve(options.memory ?? null);
+  }
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   snapshot = () => this.state;
   private set(patch: Partial<ChatState>) { this.state={...this.state,...patch}; this.listeners.forEach(fn=>fn()); }
@@ -69,15 +143,57 @@ export class AgentSession {
       ...(history ? {history:[...this.state.history,{role:'assistant',text:view.message || (view.status==='OCCUPANCY_CONFIRMED' ? 'Đã xác nhận số khách và số phòng. Bạn có thể gửi tiếp yêu cầu tìm kiếm hoặc kiểm tra phòng trống.' : view.status==='FILTERS_CONFIRMED' ? 'Đã xác nhận bộ lọc. Bạn có thể gửi tiếp yêu cầu tìm kiếm.' : view.status==='SELECTED' ? 'Đã chọn. Bạn muốn xem phòng, đánh giá hay kiểm tra phòng trống?' : 'Hãy bổ sung yêu cầu để tiếp tục.'),view}]} : {})});
     return true;
   }
+  /**
+   * Phase 9: once per mount, reopens the conversation saved for this account (GET only; nothing is ever resent). 404
+   * (expired or closed) forgets it silently: the next start creates a new one. Other failures keep the ID and offer an
+   * explicit reload. Shared by concurrent callers, so a start never races the restore into a second conversation.
+   */
+  restore(): Promise<void> {
+    this.restoring ??= this.restoreSaved();
+    return this.restoring;
+  }
+  /** The explicit "Tải lại cuộc trò chuyện" after a failed restore. */
+  async retryRestore() {
+    if (!this.state.restorePending || this.state.busy || this.disposed) return;
+    this.restoring=null; this.set({restorePending:false});
+    await this.restore();
+  }
+  private async restoreSaved() {
+    this.memory=await this.memoryReady;
+    const id=this.memory?.load();
+    if (!id || this.disposed || this.state.conversation || this.state.busy || this.state.denied) return;
+    const n=++this.sequence; this.set({busy:true,error:''});
+    try {
+      const v=await this.transport(this.token,id);
+      if(this.current(n) && this.accept(v,false)) this.set({history:v.history?.length
+        ? [...v.history.map(historyEntry),{role:'assistant',text:RESTORED_SEPARATOR,notice:true}] : [{role:'assistant',text:RESTORED_MESSAGE}]});
+    } catch(value) {
+      if(!this.current(n)) return;
+      const error=value instanceof ApiRequestError ? value : new ApiRequestError(0,'NETWORK','');
+      if (error.status===404) this.memory?.clear(); // gone: silently back to no conversation
+      else if (error.status===401 || error.status===403) await this.failure(error,n,false);
+      else this.set({restorePending:true,error:RESTORE_FAILED_MESSAGE});
+    } finally { if(this.current(n)) this.set({busy:false}); }
+  }
   async start() {
-    if (this.state.busy || this.state.denied || this.disposed) return;
+    await this.restore();
+    if (this.state.busy || this.state.denied || this.state.restorePending || this.state.conversation || this.disposed) return;
     const n=++this.sequence;
     this.generation=0; this.set({conversation:null,history:[],busy:true,error:'',needsReload:false,expired:false,retry:null});
-    try { const v=await this.transport(this.token); if(this.current(n)) this.accept(v,false); }
+    try { const v=await this.transport(this.token); if(this.current(n) && this.accept(v,false)) this.memory?.save(v.conversationId); }
     catch(error) { if(this.current(n)) await this.failure(error,n,false); }
     finally { if(this.current(n)) this.set({busy:false}); }
   }
   async send(command: AgentCommand) {
+    // No open conversation (none yet, closed, or expired): a message or an untargeted READ (Đơn của tôi, general policy)
+    // creates one first and is then sent once. A failed create leaves nothing sent; the caller keeps the draft.
+    // A second send while that create runs (double click) is refused: it would ride on the new conversation as a duplicate.
+    if (!this.state.conversation && (command.kind==='messages' ? !!command.message.trim()
+      : command.kind==='reads' && !command.reference && UNTARGETED_READS.includes(command.readType))) {
+      if (this.creating || this.state.busy) return false;
+      this.creating=this.start();
+      try { await this.creating; } finally { this.creating=null; }
+    }
     const view=this.state.conversation;
     if (!view || this.state.denied || this.state.expired || this.state.needsReload || this.disposed) return false;
     if (this.state.busy && command.kind!=='messages') return false;
@@ -127,6 +243,34 @@ export class AgentSession {
     this.set({retry:null});
     return this.send({kind:'messages',message});
   }
+  /**
+   * Phase 9 "Cuộc trò chuyện mới": DELETE frees the slot now. 204/404 = closed: the saved ID and history go, the widget is
+   * empty and the next message creates a new conversation. 409 SESSION_BUSY or any other failure keeps the conversation
+   * and its saved ID (the slot may still be held). Locked while any request runs; never retried automatically.
+   */
+  async closeConversation() {
+    const view=this.state.conversation;
+    if (!view || this.state.busy || this.disposed) return false;
+    const n=++this.sequence; this.set({busy:true,error:''});
+    try {
+      await this.remove(this.token,view.conversationId);
+      if(!this.current(n)) return false;
+      this.memory?.clear(); this.generation=0;
+      this.set({conversation:null,history:[],error:'',needsReload:false,expired:false,retry:null});
+      return true;
+    } catch(value) {
+      if(!this.current(n)) return false;
+      const error=value instanceof ApiRequestError ? value : new ApiRequestError(0,'NETWORK','');
+      if (error.status===401 || error.status===403) await this.failure(error,n,false);
+      else this.set({error:error.code==='SESSION_BUSY' ? CLOSE_BUSY_MESSAGE : CLOSE_FAILED_MESSAGE});
+      return false;
+    } finally { if(this.current(n)) this.set({busy:false}); }
+  }
+  /** Phase 9B: clears an error shown without a conversation (e.g. a refused create): back to the empty widget, no request. */
+  dismiss() {
+    if (this.state.conversation || this.state.busy || this.state.denied || this.state.restorePending || this.disposed) return;
+    this.set({error:'',expired:false,retry:null});
+  }
   async reload() {
     if (!this.state.conversation || this.state.busy || this.state.denied || this.disposed) return;
     const n=++this.sequence; this.set({busy:true,error:''});
@@ -145,6 +289,7 @@ export class AgentSession {
     // WRITE_DISABLED (403) refuses one command only; the conversation stays usable.
     const terminal=[401,403,404].includes(error.status) && error.code!=='WRITE_DISABLED';
     const refused=error.code==='WRITE_DISABLED';
+    if (error.status===404 && this.state.conversation) this.memory?.clear(); // expired or closed: nothing to reopen
     this.set({error:agentErrorMessage(error),needsReload:!terminal && !refused && !!this.state.conversation,
       denied:terminal && (error.status===401 || error.status===403),expired:error.status===404,
       retry:!terminal && message && error instanceof AgentRequestError && error.retryable ? message : null,

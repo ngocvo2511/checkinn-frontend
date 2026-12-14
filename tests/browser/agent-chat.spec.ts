@@ -3,7 +3,7 @@ const id='a'.repeat(22),reference='ref_'+'b'.repeat(32);
 const token='synthetic.'+Buffer.from(JSON.stringify({role:'CUSTOMER'})).toString('base64')+'.signature';
 const initial={conversationId:id,revision:0,status:'CREATED',outcome:null,message:null,criteria:{},missingCriteria:[],pendingClarification:null,pendingConfirmation:null,selection:null,results:[],requiredActions:[],disclosures:[],errors:[],ingressGeneration:null};
 const hotel={type:'HOTEL',source:'SEARCH_RESULT',reference,name:'Khách sạn kiểm thử',referencePrice:800000,priceScope:'BASE_REFERENCE_PRICE_NOT_FINAL_TOTAL',availabilityScope:'NOT_CHECKED'};
-const cors={'access-control-allow-origin':'*','access-control-allow-headers':'Authorization,Content-Type','access-control-allow-methods':'GET,POST,OPTIONS'};
+const cors={'access-control-allow-origin':'*','access-control-allow-headers':'Authorization,Content-Type','access-control-allow-methods':'GET,POST,DELETE,OPTIONS'};
 type Reply={status?:number;body?:object;delay?:number};
 async function setup(page:Page,respond:(path:string,body:Record<string,unknown>|null,method:string)=>Reply|Promise<Reply>=()=>({body:initial}),role='CUSTOMER') {
  await page.addInitScript(({role,token})=>{localStorage.setItem('token',token);localStorage.setItem('user',JSON.stringify({userId:'11111111-1111-4111-8111-111111111111',token,role,fullName:'Chat Tester',provider:'credentials'}));},{role,token});
@@ -47,7 +47,10 @@ test('07 expired reference after human reading interval offers reselection, no r
  let posts=0;await setup(page,(path,_body,method)=>{if(path.endsWith('/selections')){posts++;return {status:409,body:{code:'SELECTION_NOT_ADMITTED'}};}return {body:method==='GET'?{...initial,revision:1,status:'SNAPSHOT'}:path.endsWith('/messages')?{...initial,revision:1,message:'Danh sách phòng',results:[{...hotel,type:'ROOM'}]}:initial};});await open(page);await send(page);await expect(page.getByRole('button',{name:'Chọn phòng',exact:true})).toBeVisible();await new Promise(r=>setTimeout(r,31000));await page.getByRole('button',{name:'Chọn phòng',exact:true}).click();await expect(page.getByRole('dialog').getByRole('alert')).toContainText('chọn lại');expect(posts).toBe(1);await expect(page.getByRole('button',{name:'Chọn phòng',exact:true})).toBeDisabled();
 });
 test('08 conversation expiry clears private transcript and starts fresh',async({page})=>{
- let create=0;await setup(page,path=>path.endsWith('/messages')?{status:404,body:{code:'NOT_FOUND'}}:{body:{...initial,conversationId:(++create===1?'a':'c').repeat(22)}});await open(page);await send(page,'Nội dung riêng');await expect(page.getByRole('log').getByText('Nội dung riêng',{exact:true})).toHaveCount(0);await page.getByRole('button',{name:'Bắt đầu phiên mới',exact:true}).click();await expect.poll(()=>create).toBe(2);
+ let create=0;await setup(page,path=>path.endsWith('/messages')?{status:404,body:{code:'NOT_FOUND'}}:{body:{...initial,conversationId:(++create===1?'a':'c').repeat(22)}});await open(page);await send(page,'Nội dung riêng');await expect(page.getByRole('log').getByText('Nội dung riêng',{exact:true})).toHaveCount(0);await page.getByRole('button',{name:'Bắt đầu phiên mới',exact:true}).click();
+ // Phase 9B: the button only clears the notice; the next message creates the new conversation.
+ await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0);await page.waitForTimeout(300);expect(create).toBe(1);
+ await send(page,'Tin sau khi hết hạn');await expect.poll(()=>create).toBe(2);
 });
 test('09 out of order response and REQUEST_SUPERSEDED never overwrite latest',async({page})=>{
  let n=0;await setup(page,path=>{if(!path.endsWith('/messages'))return {body:initial};n++;return n===1?{body:{...initial,revision:2,message:'Phản hồi cũ',ingressGeneration:1},delay:800}:{body:{...initial,revision:1,message:'Phản hồi mới',ingressGeneration:2}};});await open(page);await send(page,'Tin cũ');await send(page,'Tin mới');await expect(page.getByText('Phản hồi mới',{exact:true})).toBeVisible();await page.getByLabel('Tin nhắn cho trợ lý').fill('Tin cũ');await page.waitForTimeout(1000);await expect(page.getByText('Phản hồi cũ',{exact:true})).toHaveCount(0);await expect(page.getByLabel('Tin nhắn cho trợ lý')).toHaveValue('Tin cũ');
@@ -62,7 +65,12 @@ test('11 401/403/429/503 feedback and customer-only visibility',async({page})=>{
 test('12 account switch/logout isolation and desktop/mobile screenshots',async({page})=>{
  await setup(page,path=>({body:path.endsWith('/messages')?{...initial,revision:1,message:'Thông tin phiên A',results:[hotel]}:initial}));await open(page);await send(page);await expect(page.getByText('Thông tin phiên A',{exact:true})).toBeVisible();await page.screenshot({path:'test-results/agent/desktop.png'});await page.setViewportSize({width:390,height:844});await expect(page.getByRole('dialog')).toBeVisible();expect(await page.getByRole('dialog').evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0 && r.right<=innerWidth && el.scrollWidth<=el.clientWidth;})).toBe(true);await page.screenshot({path:'test-results/agent/mobile.png'});
  await page.evaluate(()=>{const user=JSON.parse(localStorage.getItem('user')!);user.userId='22222222-2222-4222-8222-222222222222';user.token='other-synthetic-token';localStorage.setItem('user',JSON.stringify(user));localStorage.setItem('token',user.token);window.dispatchEvent(new Event('checkinn:auth-changed'));});await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.getByText('Thông tin phiên A',{exact:true})).toHaveCount(0);
+ // Phase 9: account A's saved ID is never reopened by account B, and is removed.
+ await expect.poll(()=>page.evaluate(()=>sessionStorage.getItem('checkinn.agent.conversation'))).toBeNull();
  await page.evaluate(()=>{localStorage.removeItem('user');localStorage.removeItem('token');window.dispatchEvent(new Event('checkinn:auth-changed'));});await expect(page.getByRole('button',{name:'Mở trợ lý CheckInn'})).toHaveCount(0);
+ await page.evaluate(()=>sessionStorage.setItem('checkinn.agent.conversation','{"account":"x","conversationId":"aaaaaaaaaaaaaaaaaaaaaa"}'));
+ await page.evaluate(()=>window.dispatchEvent(new Event('checkinn:auth-changed')));await page.reload(); // signed out: the saved ID goes
+ await expect.poll(()=>page.evaluate(()=>sessionStorage.getItem('checkinn.agent.conversation'))).toBeNull();
 });
 test('13 phase 6A: Thử lại only on click, exactly once, same message and current revision; disabled offers none',async({page})=>{
  const posts:{expectedRevision?:unknown;message?:unknown}[]=[];
@@ -215,4 +223,110 @@ test('18 phase 8: "Đặt phòng này" opens /booking with the server-verified p
  await open(page);await send(page,'Còn phòng không?');
  await page.getByRole('link',{name:'Đặt phòng này',exact:true}).click();
  await expect(page).toHaveURL(/\/booking\?hotelId=11111111-1111-4111-8111-111111111111&hotelName=/);
+});
+// Phase 9 (intercepted backend, not full-stack): reload keeps the conversation, "Cuộc trò chuyện mới" closes it, CONVERSATION_LIMIT copy.
+test('19 phase 9: F5 reopens the same conversation with GET only; sessionStorage holds only the ID and an account hash',async({page})=>{
+ const calls:string[]=[];
+ await setup(page,(path,_body,method)=>{calls.push(`${method} ${path}`);
+  if(method==='GET')return {body:{...initial,revision:1,status:'SNAPSHOT',criteria:{cityName:'Đà Nẵng'}}};
+  return {body:path.endsWith('/messages')?{...initial,revision:calls.filter(c=>c.endsWith('/messages')).length,message:'Kết quả ở Đà Nẵng',results:[hotel]}:initial};});
+ await open(page);await send(page);await expect(page.getByText('Kết quả ở Đà Nẵng',{exact:true})).toBeVisible();
+ const stored=await page.evaluate(()=>({keys:Object.keys(sessionStorage),value:sessionStorage.getItem('checkinn.agent.conversation')}));
+ expect(stored.keys).toEqual(['checkinn.agent.conversation']);
+ const saved=JSON.parse(stored.value!);expect(Object.keys(saved).sort()).toEqual(['account','conversationId']);expect(saved.conversationId).toBe(id);expect(saved.account).toMatch(/^[0-9a-f]{32}$/);
+ for(const forbidden of ['eyJ','Bearer',token,'Đà Nẵng','Kết quả','11111111-1111'])expect(stored.value).not.toContain(forbidden);
+ await page.reload();
+ await expect.poll(()=>calls.filter(c=>c===`GET /api/agent/conversations/${id}`).length).toBe(1);
+ await open(page);
+ await expect(page.getByText('Đã mở lại cuộc trò chuyện đang dở.',{exact:false})).toBeVisible();
+ expect(calls.filter(c=>c==='POST /api/agent/conversations')).toHaveLength(1); // no second conversation after F5
+ expect(calls.filter(c=>c.endsWith('/messages'))).toHaveLength(1); // nothing resent
+ await send(page,'Gửi tiếp sau F5');await expect(page.getByText('Kết quả ở Đà Nẵng',{exact:true})).toBeVisible();
+ expect(calls.filter(c=>c.endsWith('/messages'))).toHaveLength(2);expect(calls.filter(c=>c==='POST /api/agent/conversations')).toHaveLength(1);
+});
+test('20 phase 9: an expired saved conversation is forgotten silently; the next message starts a new one',async({page})=>{
+ const calls:string[]=[];
+ await setup(page,(path,_body,method)=>{calls.push(`${method} ${path}`);return method==='GET'?{status:404,body:{code:'NOT_FOUND'}}:{body:{...initial,conversationId:'c'.repeat(22)}};});
+ await page.evaluate(async id=>{const raw=new TextEncoder().encode('checkinn-agent:11111111-1111-4111-8111-111111111111');const d=new Uint8Array(await crypto.subtle.digest('SHA-256',raw));
+  sessionStorage.setItem('checkinn.agent.conversation',JSON.stringify({account:Array.from(d.slice(0,16),b=>b.toString(16).padStart(2,'0')).join(''),conversationId:id}));},id);
+ await page.reload();await expect.poll(()=>calls.includes(`GET /api/agent/conversations/${id}`)).toBe(true);
+ await open(page);await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0);
+ await page.waitForTimeout(300);expect(calls.filter(c=>c==='POST /api/agent/conversations')).toHaveLength(0); // opening creates nothing
+ expect(await page.evaluate(()=>sessionStorage.getItem('checkinn.agent.conversation'))).toBeNull();
+ await send(page);await expect.poll(()=>calls.filter(c=>c==='POST /api/agent/conversations').length).toBe(1);
+ expect(JSON.parse((await page.evaluate(()=>sessionStorage.getItem('checkinn.agent.conversation')))!).conversationId).toBe('c'.repeat(22));
+});
+test('21 phase 9: "Cuộc trò chuyện mới" closes with DELETE; busy and failures keep the conversation; pending cancel card asks first',async({page})=>{
+ const deletes:string[]=[];let deleteReply:Reply={status:204};let creates=0;
+ const pendingWrite={confirmationType:'CANCEL_BOOKING',confirmationId:'cf_'+'d'.repeat(22),confirmable:true,outcome:'CANCELLABLE_NO_CHARGE',hotelName:'Khách sạn kiểm thử'};
+ await setup(page,(path,_body,method)=>{
+  if(method==='DELETE'){deletes.push(path);return deleteReply;}
+  if(path==='/api/agent/conversations'){creates++;return {body:{...initial,conversationId:(creates===1?'a':'c').repeat(22)}};}
+  return {body:{...initial,conversationId:(creates===1?'a':'c').repeat(22),revision:1,message:'Thẻ hủy đơn',requiredActions:['CONFIRM_CANCEL_BOOKING'],pendingWrite}};});
+ await open(page);await send(page,'Hủy đơn');await expect(page.getByText('Thẻ hủy đơn',{exact:true})).toBeVisible();
+ const button=page.getByRole('button',{name:'Cuộc trò chuyện mới',exact:true});
+ // The pending cancellation card asks first; declining keeps everything.
+ page.once('dialog',d=>{expect(d.message()).toBe('Thẻ hủy đơn đang chờ sẽ bị bỏ. Tiếp tục?');void d.dismiss();});
+ await button.click();await page.waitForTimeout(300);expect(deletes).toHaveLength(0);
+ deleteReply={status:409,body:{code:'SESSION_BUSY'}};page.once('dialog',d=>void d.accept());await button.click();
+ await expect(page.getByRole('dialog').getByRole('alert')).toHaveText('Trợ lý đang xử lý yêu cầu trước, hãy thử lại sau giây lát.');
+ await expect(page.getByText('Thẻ hủy đơn',{exact:true})).toBeVisible();
+ deleteReply={status:503,body:{code:'DEPENDENCY_UNAVAILABLE'}};page.once('dialog',d=>void d.accept());await button.click();
+ await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Chưa đóng được cuộc trò chuyện');
+ expect(JSON.parse((await page.evaluate(()=>sessionStorage.getItem('checkinn.agent.conversation')))!).conversationId).toBe(id);
+ deleteReply={status:204};page.once('dialog',d=>void d.accept());await button.click();
+ await expect(page.getByText('Thẻ hủy đơn',{exact:true})).toHaveCount(0);await expect(page.getByText('Hủy đơn',{exact:true})).toHaveCount(0);
+ await expect(button).toHaveCount(0);
+ expect(await page.evaluate(()=>sessionStorage.getItem('checkinn.agent.conversation'))).toBeNull();
+ expect(deletes).toEqual([`/api/agent/conversations/${id}`,`/api/agent/conversations/${id}`,`/api/agent/conversations/${id}`]);
+ expect(creates).toBe(1);
+ await send(page,'Tìm khách sạn ở Huế');await expect.poll(()=>creates).toBe(2); // the next message opens a new conversation
+});
+test('22 phase 9: CONVERSATION_LIMIT shows its own guidance on the first send and keeps the typed message',async({page})=>{
+ const calls:string[]=[];
+ await setup(page,(path,_body,method)=>{calls.push(`${method} ${path}`);return path==='/api/agent/conversations'?{status:429,body:{code:'CONVERSATION_LIMIT',message:'Too many active conversations'}}:{body:initial};});
+ await page.getByRole('button',{name:'Mở trợ lý CheckInn'}).click();
+ await page.waitForTimeout(300);expect(calls).toEqual([]);await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0);
+ await send(page,'Tìm khách sạn ở Huế cho 2 người');
+ await expect(page.getByRole('dialog').getByRole('alert')).toHaveText('Bạn đang có quá nhiều cuộc trò chuyện mở. Hãy dùng "Cuộc trò chuyện mới" ở cuộc trò chuyện đang mở, hoặc chờ khoảng 30 phút để các cuộc cũ tự đóng.');
+ await expect(page.getByText('Too many active conversations')).toHaveCount(0);
+ await expect(page.getByLabel('Tin nhắn cho trợ lý')).toHaveValue('Tìm khách sạn ở Huế cho 2 người');
+ await page.waitForTimeout(300);expect(calls).toEqual(['POST /api/agent/conversations']); // nothing sent, nothing retried
+ await page.getByRole('button',{name:'Đóng thông báo',exact:true}).click();
+ await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0);expect(calls).toHaveLength(1);
+ await expect(page.getByRole('button',{name:'Gửi tin nhắn',exact:true})).toBeEnabled();
+});
+test('23 phase 9B (intercept): opening the widget calls no API; the first message creates, then sends once',async({page})=>{
+ const calls:string[]=[];
+ await setup(page,(path,_body,method)=>{calls.push(`${method} ${path}`);return {body:path.endsWith('/messages')?{...initial,revision:1,message:'Bạn muốn đi ngày nào?'}:initial};});
+ await open(page);await page.waitForTimeout(500);
+ expect(calls).toEqual([]);
+ await expect(page.getByRole('button',{name:'Tìm khách sạn ở Đà Nẵng',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Gửi tin nhắn',exact:true})).toBeDisabled(); // only because the draft is empty
+ await page.getByLabel('Tin nhắn cho trợ lý').fill('Tìm khách sạn ở Huế');
+ await page.getByRole('button',{name:'Gửi tin nhắn',exact:true}).dblclick();
+ await expect(page.getByText('Bạn muốn đi ngày nào?',{exact:true})).toBeVisible();await page.waitForTimeout(300);
+ expect(calls).toEqual(['POST /api/agent/conversations',`POST /api/agent/conversations/${id}/messages`]);
+});
+test('24 phase 9B (intercept): F5 shows the stored text history again, then the live state; nothing is resent',async({page})=>{
+ const calls:string[]=[];
+ const history=[{role:'USER',text:'Yêu cầu READ: SEARCH'},{role:'ASSISTANT',text:'Mình tìm thấy 1 khách sạn ở Đà Nẵng.'},
+  {role:'USER',text:'Yêu cầu READ: REVIEWS'},{role:'ASSISTANT',text:'Gọi [SĐT] để biết thêm <b>chi tiết</b>.'}];
+ await setup(page,(path,_body,method)=>{calls.push(`${method} ${path}`);
+  if(method==='GET')return {body:{...initial,revision:2,status:'SNAPSHOT',criteria:{cityName:'Đà Nẵng'},history}};
+  return {body:path.endsWith('/messages')?{...initial,revision:1,message:'Mình tìm thấy 1 khách sạn ở Đà Nẵng.',results:[hotel]}:initial};});
+ await open(page);await send(page);await expect(page.getByText('Khách sạn kiểm thử',{exact:true})).toBeVisible();
+ await page.reload();await open(page);
+ const log=page.getByRole('log');
+ await expect(log.getByText('Yêu cầu: Tìm khách sạn',{exact:true})).toBeVisible();
+ await expect(log.getByText('Yêu cầu: Xem đánh giá',{exact:true})).toBeVisible();
+ await expect(log.getByText('Gọi [SĐT] để biết thêm <b>chi tiết</b>.',{exact:true})).toBeVisible(); // plain text, never HTML
+ await expect(log.locator('b')).toHaveCount(0);
+ await expect(log.getByText('Khách sạn kiểm thử',{exact:true})).toHaveCount(0); // result cards are not replayed from history
+ await expect(log.getByRole('note')).toHaveText('Đã mở lại cuộc trò chuyện đang dở. Thẻ kết quả cũ không hiển thị lại.');
+ const texts=await log.locator('p.whitespace-pre-wrap').allTextContents();
+ expect(texts.slice(0,4)).toEqual(['Yêu cầu: Tìm khách sạn','Mình tìm thấy 1 khách sạn ở Đà Nẵng.','Yêu cầu: Xem đánh giá','Gọi [SĐT] để biết thêm <b>chi tiết</b>.']);
+ expect(calls.filter(c=>c.startsWith('POST'))).toHaveLength(2);expect(calls.filter(c=>c.startsWith('GET'))).toHaveLength(1);
+ const stored=await page.evaluate(()=>JSON.stringify({session:{...sessionStorage},local:{...localStorage},cookie:document.cookie}));
+ for(const forbidden of ['Yêu cầu','Đà Nẵng','SĐT','chi tiết','Mình tìm thấy'])expect(stored).not.toContain(forbidden);
 });
