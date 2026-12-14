@@ -9,16 +9,47 @@ export interface AgentCard {
   capacityAdults?: number | null; capacityChildren?: number | null; totalReviews?: number | null; averageRating?: number | null;
   checkInTime?: string | null; timeZone?: string | null; freeCancellationHours?: number | null; policyScope?: string | null;
   retrievedAt?: string | null; selectionOrdinal?: number | null;
+  /** Phase 8: server-built handoff to the existing /booking page (verified room, dates, occupancy, availability). */
+  bookingLink?: BookingLink;
 }
+export interface BookingLink { path: '/booking'; params: Record<BookingLinkParam, string> }
+export const BOOKING_LINK_PARAMS = ['hotelId','hotelName','roomId','roomName','roomPrice','checkIn','checkOut','adults','children','rooms','quantity'] as const;
+export type BookingLinkParam = typeof BOOKING_LINK_PARAMS[number];
 export interface PendingOccupancy { confirmationType: 'OCCUPANCY'; adults: number; children: number; rooms: number }
 /** Model-proposed value the backend holds unconfirmed; never used for a READ until repeated through /confirmations. */
 export type PendingProposal = { confirmationType: 'STAY_DATES'; checkIn: string; checkOut: string }
   | { confirmationType: 'DESTINATION'; cityName: string }
   /** Phase 7: catalog codes the model picked for a type/amenity phrase; at least one list is present. */
   | { confirmationType: 'FILTERS'; accommodationTypes?: string[]; amenityCodes?: string[] };
-/** Phase 7 typed READ (POST /reads). Only CANCELLATION_POLICY is read without a target. */
-export const READ_TYPES = ['CANCELLATION_POLICY','HOTEL_DETAIL','ROOMS','ROOM_DETAIL','REVIEWS','AVAILABILITY'] as const;
+/**
+ * Typed READ (POST /reads). Phase 7: only CANCELLATION_POLICY is read without a target. Phase 8 personal reads:
+ * MY_BOOKINGS (no reference), BOOKING_DETAIL and CANCEL_PREVIEW (a booking card's reference).
+ */
+export const READ_TYPES = ['CANCELLATION_POLICY','HOTEL_DETAIL','ROOMS','ROOM_DETAIL','REVIEWS','AVAILABILITY','MY_BOOKINGS','BOOKING_DETAIL','CANCEL_PREVIEW'] as const;
 export type ReadType = typeof READ_TYPES[number];
+export const BOOKING_READS: readonly ReadType[] = ['BOOKING_DETAIL','CANCEL_PREVIEW'];
+/** Read types sent without a reference. */
+export const UNTARGETED_READS: readonly ReadType[] = ['CANCELLATION_POLICY','MY_BOOKINGS'];
+export const BOOKING_STATUSES = ['PENDING','PENDING_PAYMENT','CONFIRMED','CHECKED_IN','CHECKED_OUT','CANCELLED','NO_SHOW'] as const;
+/** Phase 8: one of the caller's own bookings; the server's opaque reference is the only identifier the UI sees. */
+export interface AgentBookingCard {
+  reference: string; hotelName?: string; roomName?: string; checkIn?: string; checkOut?: string; adults?: number; children?: number;
+  rooms?: number; status: typeof BOOKING_STATUSES[number]; totalAmount?: number; paidAmount?: number; paymentMethod?: string;
+  paymentState?: 'PAID' | 'UNPAID'; actions: ('DETAIL' | 'CANCEL')[];
+}
+export const CANCEL_OUTCOMES = ['CANCELLABLE_NO_CHARGE','CANCELLABLE_FULL_REFUND_REQUEST','REVIEW_REQUIRED','NOT_CANCELLABLE','ALREADY_CANCELLED','RECONCILIATION_REQUIRED','ORDER_BACKED'] as const;
+/** Server-issued cancellation card; confirmable (with a single-use confirmationId) only for CANCELLABLE_* outcomes. */
+export interface AgentPendingWrite {
+  confirmationType: 'CANCEL_BOOKING'; confirmationId?: string; confirmable: boolean; hotelName?: string; roomName?: string;
+  checkIn?: string; checkOut?: string; outcome: typeof CANCEL_OUTCOMES[number]; reasonCode?: string; refundAmount?: number; currency?: string;
+  freeCancellationUntil?: string; expiresAt?: string;
+}
+/** Outcome of a confirmed cancellation as the server observed it (never assumed). */
+export interface AgentWriteResult {
+  confirmationType: 'CANCEL_BOOKING'; confirmationId: string; outcome: string; refundAmount?: number; currency?: string;
+  refundRequested: boolean; replayed: boolean;
+}
+export interface CancelBookingConfirmation { confirmationType: 'CANCEL_BOOKING'; confirmationId: string }
 export interface AgentConversation {
   conversationId: string; revision: number; status: string; outcome: string | null; message: string | null;
   criteria: Record<string, unknown> | null; missingCriteria: string[]; pendingClarification: string | null;
@@ -33,6 +64,8 @@ export interface AgentConversation {
   retryable: boolean;
   /** Phase 7: READs the UI may offer as buttons (e.g. general cancellation policy after a refusal); [] when absent. */
   suggestedReads: ReadType[];
+  /** Phase 8 (absent from older backends: [] / null). */
+  bookings: AgentBookingCard[]; pendingWrite: AgentPendingWrite | null; writeResult: AgentWriteResult | null;
 }
 /** Agent error with the envelope's retryable advice (false when absent or not a boolean: older backends, Gateway errors). */
 export class AgentRequestError extends ApiRequestError {
@@ -62,6 +95,57 @@ export function validProposal(v: unknown): v is PendingProposal {
   }
   return false;
 }
+export const validConfirmationId = (v: unknown): v is string => typeof v === 'string' && /^cf_[A-Za-z0-9_-]{22}$/.test(v);
+const shortText = (v: unknown, max = 300) => v === undefined || (typeof v === 'string' && v.length <= max);
+const amount = (v: unknown) => v === undefined || (typeof v === 'number' && Number.isFinite(v) && v >= 0);
+const optionalInt = (v: unknown, max: number) => v === undefined || (integer(v) && v <= max);
+const instantText = (v: unknown) => v === undefined || (typeof v === 'string' && v.length <= 40 && !Number.isNaN(Date.parse(v)));
+const keysWithin = (v: Record<string, unknown>, keys: string[]) => Object.keys(v).every(k => keys.includes(k));
+const BOOKING_KEYS = ['reference','hotelName','roomName','checkIn','checkOut','adults','children','rooms','status','totalAmount','paidAmount','paymentMethod','paymentState','actions'];
+export function validBookingCard(v: unknown): v is AgentBookingCard {
+  return object(v) && keysWithin(v, BOOKING_KEYS) && validReference(v.reference) && shortText(v.hotelName) && shortText(v.roomName)
+    && (v.checkIn === undefined || civilDate(v.checkIn)) && (v.checkOut === undefined || civilDate(v.checkOut))
+    && optionalInt(v.adults, 40) && optionalInt(v.children, 40) && optionalInt(v.rooms, 20)
+    && typeof v.status === 'string' && (BOOKING_STATUSES as readonly string[]).includes(v.status) && amount(v.totalAmount) && amount(v.paidAmount)
+    && (v.paymentMethod === undefined || (typeof v.paymentMethod === 'string' && /^[A-Z][A-Z0-9_]{0,31}$/.test(v.paymentMethod)))
+    && (v.paymentState === undefined || v.paymentState === 'PAID' || v.paymentState === 'UNPAID')
+    && Array.isArray(v.actions) && v.actions.every(a => a === 'DETAIL' || a === 'CANCEL') && new Set(v.actions).size === v.actions.length;
+}
+const PENDING_WRITE_KEYS = ['confirmationType','confirmationId','confirmable','hotelName','roomName','checkIn','checkOut','outcome','reasonCode','refundAmount','currency','freeCancellationUntil','expiresAt'];
+export function validPendingWrite(v: unknown): v is AgentPendingWrite {
+  if (!object(v) || !keysWithin(v, PENDING_WRITE_KEYS) || v.confirmationType !== 'CANCEL_BOOKING' || typeof v.confirmable !== 'boolean'
+    || typeof v.outcome !== 'string' || !(CANCEL_OUTCOMES as readonly string[]).includes(v.outcome)) return false;
+  // Only a CANCELLABLE_* card is confirmable, and a confirmable card always carries its single-use ID.
+  if (v.confirmable !== v.outcome.startsWith('CANCELLABLE_') || v.confirmable !== (v.confirmationId !== undefined)) return false;
+  if (v.confirmationId !== undefined && !validConfirmationId(v.confirmationId)) return false;
+  // A refund amount belongs to the full-refund outcome only, always in VND.
+  if ((v.outcome === 'CANCELLABLE_FULL_REFUND_REQUEST') !== (v.refundAmount !== undefined) || (v.refundAmount !== undefined && v.currency !== 'VND')) return false;
+  return shortText(v.hotelName) && shortText(v.roomName) && (v.checkIn === undefined || civilDate(v.checkIn)) && (v.checkOut === undefined || civilDate(v.checkOut))
+    && (v.reasonCode === undefined || (typeof v.reasonCode === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(v.reasonCode)))
+    && amount(v.refundAmount) && (v.currency === undefined || v.currency === 'VND') && instantText(v.freeCancellationUntil) && instantText(v.expiresAt);
+}
+export function validWriteResult(v: unknown): v is AgentWriteResult {
+  return object(v) && keysWithin(v, ['confirmationType','confirmationId','outcome','refundAmount','currency','refundRequested','replayed'])
+    && v.confirmationType === 'CANCEL_BOOKING' && validConfirmationId(v.confirmationId)
+    && typeof v.outcome === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(v.outcome) && amount(v.refundAmount)
+    && (v.currency === undefined || v.currency === 'VND') && typeof v.refundRequested === 'boolean' && typeof v.replayed === 'boolean'
+    && (!v.refundRequested || (v.refundAmount !== undefined && v.currency === 'VND'));
+}
+const uuid = (v: unknown) => typeof v === 'string' && /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(v);
+const count = (v: unknown, min: number, max: number) => typeof v === 'string' && /^\d{1,2}$/.test(v) && Number(v) >= min && Number(v) <= max;
+/** Exactly the params the /booking page reads, with the values the server verified; anything else is rejected. */
+export function validBookingLink(v: unknown): v is BookingLink {
+  if (!object(v) || !exactKeys(v, ['path','params']) || v.path !== '/booking' || !object(v.params)) return false;
+  const p = v.params;
+  return exactKeys(p, [...BOOKING_LINK_PARAMS]) && uuid(p.hotelId) && uuid(p.roomId)
+    && typeof p.hotelName === 'string' && p.hotelName.trim().length > 0 && p.hotelName.length <= 300
+    && typeof p.roomName === 'string' && p.roomName.trim().length > 0 && p.roomName.length <= 300
+    && typeof p.roomPrice === 'string' && /^\d{1,12}(\.\d{1,2})?$/.test(p.roomPrice) && Number(p.roomPrice) > 0
+    && civilDate(p.checkIn) && civilDate(p.checkOut) && (p.checkIn as string) < (p.checkOut as string)
+    && count(p.adults, 1, 40) && count(p.children, 0, 40) && count(p.rooms, 1, 20) && p.quantity === p.rooms;
+}
+/** Same-site relative href for "Đặt phòng này" (the /booking page re-checks everything with booking-service). */
+export const bookingLinkHref = (link: BookingLink) => `/booking?${new URLSearchParams(BOOKING_LINK_PARAMS.map(k => [k, link.params[k]])).toString()}`;
 const textFields = ['hotelId','roomTypeId','name','cityName','priceScope','availabilityScope','checkIn','checkOut','checkedAt','checkInTime','timeZone','policyScope','retrievedAt'];
 const numberFields = ['starRating','referencePrice','referenceTotalPerNight','quantity','availableRooms','capacityAdults','capacityChildren','totalReviews','averageRating','freeCancellationHours','selectionOrdinal'];
 export function parseConversation(value: unknown): AgentConversation {
@@ -73,7 +157,11 @@ export function parseConversation(value: unknown): AgentConversation {
     || !nullableText(value.pendingClarification) || ![value.missingCriteria,value.requiredActions,value.disclosures,value.errors].every(strings)
     || !(value.ingressGeneration === null || integer(value.ingressGeneration)) || !Array.isArray(value.results)
     || !(value.retryable === undefined || typeof value.retryable === 'boolean')
-    || !(value.suggestedReads === undefined || (strings(value.suggestedReads) && value.suggestedReads.length <= READ_TYPES.length))) return invalid();
+    || !(value.suggestedReads === undefined || (strings(value.suggestedReads) && value.suggestedReads.length <= READ_TYPES.length))
+    || !(value.bookings === undefined || (Array.isArray(value.bookings) && value.bookings.length <= 10 && value.bookings.every(validBookingCard)
+      && new Set(value.bookings.map(b => (b as AgentBookingCard).reference)).size === value.bookings.length))
+    || !(value.pendingWrite == null || validPendingWrite(value.pendingWrite))
+    || !(value.writeResult == null || validWriteResult(value.writeResult))) return invalid();
   const pending = value.pendingConfirmation;
   if (pending !== null && (!object(pending) || pending.confirmationType !== 'OCCUPANCY'
     || !integer(pending.adults) || pending.adults < 1 || pending.adults > 40
@@ -86,17 +174,23 @@ export function parseConversation(value: unknown): AgentConversation {
       || !(card.reference == null || validReference(card.reference))
       || !textFields.every(k => card[k] == null || typeof card[k] === 'string')
       || !numberFields.every(k => card[k] == null || (typeof card[k] === 'number' && Number.isFinite(card[k]) && card[k] >= 0))
-      || !(card.available == null || typeof card.available === 'boolean')) return invalid();
+      || !(card.available == null || typeof card.available === 'boolean')
+      || !(card.bookingLink === undefined || validBookingLink(card.bookingLink))) return invalid();
   }
   // Unknown read types from a newer backend are not offered as buttons.
   const suggestedReads = [...new Set(((value.suggestedReads ?? []) as string[]).filter((t): t is ReadType => (READ_TYPES as readonly string[]).includes(t)))];
-  return { ...(value as unknown as AgentConversation), retryable: value.retryable === true, suggestedReads };
+  return { ...(value as unknown as AgentConversation), retryable: value.retryable === true, suggestedReads,
+    bookings: (value.bookings ?? []) as AgentBookingCard[], pendingWrite: (value.pendingWrite ?? null) as AgentPendingWrite | null,
+    writeResult: (value.writeResult ?? null) as AgentWriteResult | null };
 }
 export type AgentCommand = { kind: 'messages'; message: string } | { kind: 'selections'; reference: string }
-  | { kind: 'confirmations'; pending: PendingOccupancy | PendingProposal }
-  /** reference: a result card; omitted for the current selection or the general cancellation policy. */
+  /** CANCEL_BOOKING: only the server-issued confirmationId of the current pendingWrite (button click, never text). */
+  | { kind: 'confirmations'; pending: PendingOccupancy | PendingProposal | CancelBookingConfirmation }
+  /** reference: a result or booking card; omitted for the current selection, the general cancellation policy or MY_BOOKINGS. */
   | { kind: 'reads'; readType: ReadType; reference?: string };
-const confirmationBody = (pending: PendingOccupancy | PendingProposal) => pending.confirmationType === 'OCCUPANCY'
+const confirmationBody = (pending: PendingOccupancy | PendingProposal | CancelBookingConfirmation) => pending.confirmationType === 'CANCEL_BOOKING'
+  ? { confirmationType: 'CANCEL_BOOKING', confirmationId: pending.confirmationId }
+  : pending.confirmationType === 'OCCUPANCY'
   ? { confirmationType: 'OCCUPANCY', occupancy: { adults: pending.adults, children: pending.children, rooms: pending.rooms } }
   : pending.confirmationType === 'STAY_DATES'
     ? { confirmationType: 'STAY_DATES', stay: { checkIn: pending.checkIn, checkOut: pending.checkOut } }
@@ -109,8 +203,11 @@ export async function agentRequest(token: string, id?: string, revision?: number
   if (id && !/^[A-Za-z0-9_-]{22}$/.test(id)) throw new ApiRequestError(400,'INVALID_REQUEST','Phiên không hợp lệ.');
   if (command?.kind === 'selections' && !validReference(command.reference)) throw new ApiRequestError(400,'INVALID_REQUEST','Hãy chọn lại từ kết quả mới.');
   if (command?.kind === 'reads' && (!(READ_TYPES as readonly string[]).includes(command.readType)
-    || (command.reference !== undefined && (!validReference(command.reference) || command.readType === 'CANCELLATION_POLICY'))))
+    || (command.reference !== undefined && (!validReference(command.reference) || UNTARGETED_READS.includes(command.readType)))
+    || (command.reference === undefined && BOOKING_READS.includes(command.readType))))
     throw new ApiRequestError(400,'INVALID_REQUEST','Hãy chọn lại từ kết quả mới.');
+  if (command?.kind === 'confirmations' && command.pending.confirmationType === 'CANCEL_BOOKING' && !validConfirmationId(command.pending.confirmationId))
+    throw new ApiRequestError(400,'INVALID_REQUEST','Yêu cầu xác nhận không hợp lệ.');
   const body = command ? { expectedRevision: revision, ...(command.kind === 'messages' ? { message: command.message }
     : command.kind === 'selections' ? { reference: command.reference }
       : command.kind === 'reads' ? { readType: command.readType, ...(command.reference ? { reference: command.reference } : {}) }
