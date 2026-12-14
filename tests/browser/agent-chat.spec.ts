@@ -130,3 +130,89 @@ test('15 phase 7: refused cancellation offers the general policy; FILTERS propos
  await expect(page.getByText('Đã xác nhận bộ lọc.',{exact:false})).toBeVisible();
  expect(bodies[3].body).toEqual({expectedRevision:3,confirmationType:'FILTERS',filters:{accommodationTypes:[],amenityCodes:['POOL']}});
 });
+// Phase 8 (intercepted backend, synthetic data; not full-stack evidence).
+const bookingRef='ref_'+'k'.repeat(32),doneRef='ref_'+'m'.repeat(32),cf='cf_'+'q'.repeat(22);
+const myBooking={reference:bookingRef,hotelName:'Khách sạn tổng hợp',roomName:'Phòng tổng hợp',checkIn:'2026-12-25',checkOut:'2026-12-27',adults:2,children:0,rooms:1,status:'CONFIRMED',totalAmount:1600000,paidAmount:1600000,paymentMethod:'VNPAY',paymentState:'PAID',actions:['DETAIL','CANCEL']};
+const pastBooking={...myBooking,reference:doneRef,hotelName:'Khách sạn đã ở',status:'CHECKED_OUT',actions:['DETAIL']};
+const cancelCard={confirmationType:'CANCEL_BOOKING',confirmationId:cf,confirmable:true,hotelName:'Khách sạn tổng hợp',roomName:'Phòng tổng hợp',checkIn:'2026-12-25',checkOut:'2026-12-27',outcome:'CANCELLABLE_FULL_REFUND_REQUEST',refundAmount:1600000,currency:'VND',freeCancellationUntil:'2026-12-24T07:00:00Z',expiresAt:'2026-12-14T05:05:00Z'};
+test('16 phase 8: Đơn của tôi → Hủy đơn này → one confirmed CANCEL_BOOKING with the server confirmationId',async({page})=>{
+ const bodies:{path:string;body:unknown}[]=[];let revision=0;
+ await setup(page,(path,body)=>{
+  if(body && path!=='/api/agent/conversations')bodies.push({path,body});
+  const b=body as {readType?:string}|null;
+  if(path.endsWith('/reads') && b?.readType==='MY_BOOKINGS')return {body:{...initial,revision:++revision,status:'MY_BOOKINGS',outcome:'COMPLETE',message:'Đây là các đơn của bạn.',bookings:[myBooking,pastBooking],disclosures:['PERSONAL_BOOKINGS_OWN_ACCOUNT']}};
+  if(path.endsWith('/reads') && b?.readType==='CANCEL_PREVIEW')return {body:{...initial,revision:++revision,status:'NEED_CONFIRMATION',outcome:'COMPLETE',message:'Bạn xác nhận hủy đơn này?',pendingWrite:cancelCard,requiredActions:['CONFIRM_CANCEL_BOOKING']}};
+  if(path.endsWith('/confirmations'))return {delay:600,body:{...initial,revision:++revision,status:'WRITE_RESULT',outcome:'COMPLETE',message:'Đã hủy đơn. Yêu cầu hoàn tiền đã được tạo và đang chờ quản trị viên xử lý.',writeResult:{confirmationType:'CANCEL_BOOKING',confirmationId:cf,outcome:'CANCELLED',refundAmount:1600000,currency:'VND',refundRequested:true,replayed:false}}};
+  return {body:initial};
+ });
+ await open(page);
+ await page.getByRole('button',{name:'Đơn của tôi',exact:true}).click();
+ await expect(page.getByTestId('agent-booking-card')).toHaveCount(2);
+ await expect(page.getByTestId('agent-booking-card').filter({hasText:'Khách sạn đã ở'}).getByRole('button',{name:'Hủy đơn này'})).toHaveCount(0);
+ await page.getByRole('button',{name:'Hủy đơn này',exact:true}).click();
+ const card=page.getByTestId('agent-cancel-card');
+ await expect(card).toContainText('1.600.000');await expect(card).toContainText('Hoàn tiền do quản trị viên xử lý sau khi hủy.');
+ await card.getByRole('button',{name:'Xác nhận hủy',exact:true}).dblclick();
+ await expect(page.getByText('Đã hủy đơn. Yêu cầu hoàn tiền',{exact:false})).toBeVisible();
+ await page.waitForTimeout(800);
+ const confirmations=bodies.filter(x=>x.path.endsWith('/confirmations'));
+ expect(confirmations).toEqual([{path:`/api/agent/conversations/${id}/confirmations`,body:{expectedRevision:2,confirmationType:'CANCEL_BOOKING',confirmationId:cf}}]);
+ expect(bodies.slice(0,2).map(x=>x.body)).toEqual([{expectedRevision:0,readType:'MY_BOOKINGS'},{expectedRevision:1,readType:'CANCEL_PREVIEW',reference:bookingRef}]);
+ await expect(card.getByRole('button',{name:'Xác nhận hủy',exact:true})).toBeDisabled();
+ // No raw booking ID is ever shown or sent.
+ expect(JSON.stringify(bodies)).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
+});
+test('17 phase 8: unconfirmable preview offers no button; WRITE_DISABLED keeps the chat; lost cancel response reloads, never resends',async({page})=>{
+ let revision=0,confirmations=0,gets=0;let mode:'review'|'disabled'|'timeout'='review';
+ await setup(page,(path,body,method)=>{
+  if(method==='GET'){gets++;return {body:{...initial,revision,status:'SNAPSHOT'}};}
+  const b=body as {readType?:string}|null;
+  if(path.endsWith('/reads') && b?.readType==='MY_BOOKINGS')return {body:{...initial,revision:++revision,status:'MY_BOOKINGS',outcome:'COMPLETE',message:'Đơn của bạn',bookings:[myBooking]}};
+  if(path.endsWith('/reads') && b?.readType==='CANCEL_PREVIEW'){
+   if(mode==='disabled')return {status:403,body:{code:'WRITE_DISABLED',retryable:false}};
+   return {body:{...initial,revision:++revision,status:mode==='review'?'CANCELLATION_NOT_AVAILABLE_HERE':'NEED_CONFIRMATION',outcome:'COMPLETE',message:'Kết quả xem trước',
+    pendingWrite:mode==='review'?{confirmationType:'CANCEL_BOOKING',confirmable:false,outcome:'REVIEW_REQUIRED'}:cancelCard,requiredActions:mode==='review'?[]:['CONFIRM_CANCEL_BOOKING']}};
+  }
+  if(path.endsWith('/confirmations')){confirmations++;return {status:504,body:{code:'DEPENDENCY_TIMEOUT'}};}
+  return {body:initial};
+ });
+ await open(page);
+ await page.getByRole('button',{name:'Đơn của tôi',exact:true}).click();
+ await page.getByRole('button',{name:'Hủy đơn này',exact:true}).last().click();
+ await expect(page.getByTestId('agent-cancel-card').last()).toContainText('Trợ lý không hủy đơn này');
+ await expect(page.getByRole('button',{name:'Xác nhận hủy',exact:true})).toHaveCount(0);
+ mode='disabled';
+ await page.getByRole('button',{name:'Đơn của tôi',exact:true}).click();
+ await page.getByRole('button',{name:'Hủy đơn này',exact:true}).last().click();
+ await expect(page.getByRole('dialog').getByRole('alert')).toContainText('chưa hỗ trợ hủy đơn');
+ await expect(page.getByRole('button',{name:'Đơn của tôi',exact:true})).toBeEnabled();
+ mode='timeout';
+ await page.getByRole('button',{name:'Đơn của tôi',exact:true}).click();
+ await page.getByRole('button',{name:'Hủy đơn này',exact:true}).last().click();
+ await page.getByRole('button',{name:'Xác nhận hủy',exact:true}).last().click();
+ await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Chưa xác định được kết quả hủy');
+ await expect.poll(()=>gets).toBe(1);await page.waitForTimeout(800);expect(confirmations).toBe(1);
+});
+test('18 phase 8: "Đặt phòng này" opens /booking with the server-verified params; expired login signs out',async({page})=>{
+ const bookingLink={path:'/booking',params:{hotelId:'11111111-1111-4111-8111-111111111111',hotelName:'Khách sạn tổng hợp',roomId:'22222222-2222-4222-8222-222222222222',roomName:'Phòng tổng hợp',roomPrice:'800000.00',checkIn:'2026-12-25',checkOut:'2026-12-27',adults:'2',children:'0',rooms:'1',quantity:'1'}};
+ let posts=0;
+ await setup(page,path=>{
+  if(path.endsWith('/messages'))return {body:{...initial,revision:1,status:'GROUNDED',outcome:'ANSWER',message:'Còn phòng',results:[{type:'AVAILABILITY',source:'AVAILABILITY_CHECK',available:true,availableRooms:3,availabilityScope:'CHECKED_AT_READ_TIME_NOT_HELD',checkIn:'2026-12-25',checkOut:'2026-12-27',bookingLink}]}};
+  if(path.endsWith('/reads')){posts++;return {status:401,body:{code:'UNAUTHENTICATED'}};}
+  return {body:initial};
+ });
+ await open(page);await send(page,'Còn phòng không?');
+ const book=page.getByRole('link',{name:'Đặt phòng này',exact:true});
+ const href=await book.getAttribute('href');
+ const params=new URL(href!,'http://127.0.0.1:3327').searchParams;
+ expect(new URL(href!,'http://127.0.0.1:3327').pathname).toBe('/booking');
+ expect(Object.fromEntries(params)).toEqual(bookingLink.params);
+ // Expired login: the personal read is 401 and the refresh is refused, so the app signs out (no fabricated empty list).
+ await page.route('**/api/auth/refresh',route=>route.fulfill({status:401,headers:{...cors,'access-control-allow-credentials':'true','access-control-allow-origin':'http://127.0.0.1:3327'},json:{code:'UNAUTHORIZED'}}));
+ await page.getByRole('button',{name:'Đơn của tôi',exact:true}).click();
+ await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.getByTestId('agent-booking-card')).toHaveCount(0);expect(posts).toBe(1);
+ await setup(page,path=>({body:path.endsWith('/messages')?{...initial,revision:1,status:'GROUNDED',outcome:'ANSWER',message:'Còn phòng',results:[{type:'AVAILABILITY',source:'AVAILABILITY_CHECK',available:true,availabilityScope:'CHECKED_AT_READ_TIME_NOT_HELD',bookingLink}]}:initial}));
+ await open(page);await send(page,'Còn phòng không?');
+ await page.getByRole('link',{name:'Đặt phòng này',exact:true}).click();
+ await expect(page).toHaveURL(/\/booking\?hotelId=11111111-1111-4111-8111-111111111111&hotelName=/);
+});

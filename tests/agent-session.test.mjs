@@ -158,7 +158,7 @@ test('phase 6A: AGENT_DISABLED and terminal errors never offer a retry',async()=
 test('phase 7: suggestedReads is optional, filtered to known READ types and deduplicated',()=>{
  assert.deepEqual(parseConversation(view()).suggestedReads,[]);
  assert.deepEqual(parseConversation(view(0,{suggestedReads:['CANCELLATION_POLICY','FUTURE_READ','CANCELLATION_POLICY']})).suggestedReads,['CANCELLATION_POLICY']);
- for(const suggestedReads of ['CANCELLATION_POLICY',[1],null,Array(7).fill('REVIEWS')])assert.throws(()=>parseConversation(view(0,{suggestedReads})));
+ for(const suggestedReads of ['CANCELLATION_POLICY',[1],null,Array(10).fill('REVIEWS')])assert.throws(()=>parseConversation(view(0,{suggestedReads})));
 });
 test('phase 7: FILTERS proposal shape is catalog codes only, at least one list',()=>{
  const ok={confirmationType:'FILTERS',amenityCodes:['POOL']};

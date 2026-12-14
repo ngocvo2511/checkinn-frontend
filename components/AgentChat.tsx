@@ -1,10 +1,11 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { MessageCircle, Minus, Send, X } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
-import { AgentSession, READ_LABELS, agentViewNotice } from '@/lib/agent-session';
-import type { AgentCard, AgentCommand, AgentConversation, ReadType } from '@/lib/api/agent';
+import { AgentSession, READ_LABELS, SIGNED_OUT_MESSAGE, agentViewNotice } from '@/lib/agent-session';
+import { bookingLinkHref, type AgentBookingCard, type AgentCard, type AgentCommand, type AgentConversation, type AgentPendingWrite, type ReadType } from '@/lib/api/agent';
 
 const disclosures: Record<string,string> = {
   READ_ONLY_NO_BOOKING_OR_HOLD:'Thông tin chỉ để tham khảo; chưa giữ phòng hoặc đặt chỗ.',
@@ -14,6 +15,21 @@ const disclosures: Record<string,string> = {
   NONCONFORMING_RESULTS_EXCLUDED:'Các kết quả không đáp ứng điều kiện đã được loại bỏ.',
   COMPARISON_TWO_SELECTED_ONLY:'So sánh chỉ áp dụng cho hai khách sạn đã chọn.',
   GENERAL_POLICY_ONLY:'Chính sách chung; chưa phải điều kiện của một đặt chỗ cụ thể.',
+  PERSONAL_BOOKINGS_OWN_ACCOUNT:'Chỉ hiển thị đơn đặt phòng của tài khoản đang đăng nhập.',
+  LIST_LIMITED_TO_10:'Hiển thị tối đa 10 đơn gần nhất; xem đầy đủ ở trang Lịch sử đặt phòng.',
+  ORDER_BOOKINGS_NOT_SHOWN:'Đơn thuộc chuyến đi không hiển thị ở đây; xem trong trang chuyến đi.',
+};
+const bookingStatus: Record<string,string> = { PENDING:'Chờ xác nhận', PENDING_PAYMENT:'Chờ thanh toán', CONFIRMED:'Đã xác nhận',
+  CHECKED_IN:'Đã nhận phòng', CHECKED_OUT:'Đã trả phòng', CANCELLED:'Đã hủy', NO_SHOW:'Không đến' };
+const instant = (v: string) => new Intl.DateTimeFormat('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(v));
+const cancelOutcome: Record<string,string> = {
+  CANCELLABLE_NO_CHARGE:'Đơn chưa thanh toán: hủy không mất phí, không phát sinh hoàn tiền.',
+  CANCELLABLE_FULL_REFUND_REQUEST:'Hủy sẽ tạo yêu cầu hoàn tiền.',
+  REVIEW_REQUIRED:'Đã quá hạn hủy miễn phí; đơn cần được xem xét. Trợ lý không hủy đơn này.',
+  NOT_CANCELLABLE:'Đơn ở trạng thái hiện tại không thể hủy.',
+  ALREADY_CANCELLED:'Đơn này đã được hủy trước đó.',
+  RECONCILIATION_REQUIRED:'Đơn cần được đối soát trước khi hủy. Trợ lý không hủy đơn này.',
+  ORDER_BACKED:'Đơn thuộc một chuyến đi; hãy hủy trong trang chuyến đi.',
 };
 const civilDay = (v: string) => { const [y,m,d]=v.split('-'); return `${d}/${m}/${y}`; };
 const money = (v: number) => new Intl.NumberFormat('vi-VN',{style:'currency',currency:'VND'}).format(v);
@@ -47,13 +63,50 @@ function ResultCard({card,active,select,read,availability}:{card:AgentCard;activ
     {card.reference && card.type==='ROOM' && <p className="mt-2 text-xs text-slate-600">Lựa chọn phòng hết hạn sau 30 giây từ lúc dữ liệu được tra cứu. Nếu đã đọc lâu, hãy yêu cầu danh sách phòng mới rồi chọn lại.</p>}
     {card.reference && <button type="button" disabled={!active} onClick={()=>select(card.reference!)} className="mt-2 rounded-lg bg-blue-50 px-3 py-2 font-medium text-[#0057FF] disabled:opacity-40">{card.type==='ROOM' ? 'Chọn phòng' : 'Chọn khách sạn'}</button>}
     {card.reference && ['HOTEL','ROOM'].includes(card.type) && <ReadButtons types={cardReads(card,availability)} active={active} read={read} reference={card.reference}/>}
+    {card.bookingLink && <><Link href={bookingLinkHref(card.bookingLink)} className="mt-2 inline-block rounded-lg bg-[#0057FF] px-3 py-2 font-medium text-white">Đặt phòng này</Link>
+      <p className="mt-1 text-xs text-slate-600">Mở trang đặt phòng với thông tin đã kiểm tra; giá và phòng trống được kiểm tra lại khi bạn đặt. Trợ lý không tự đặt phòng.</p></>}
   </article>;
 }
-function Answer({view,active,select,read}:{view:AgentConversation;active:boolean;select:(r:string)=>void;read:Read}) {
+function BookingCardView({booking,active,read}:{booking:AgentBookingCard;active:boolean;read:Read}) {
+  return <article className="rounded-xl border border-[#DDDFE3] bg-white p-3 text-sm" data-testid="agent-booking-card">
+    <p className="font-semibold">{booking.hotelName || 'Đơn đặt phòng'}</p>
+    {booking.roomName && <p>{booking.roomName}{booking.rooms != null ? ` · ${booking.rooms} phòng` : ''}</p>}
+    {booking.checkIn && booking.checkOut && <p>Ngày lưu trú: {civilDay(booking.checkIn)} → {civilDay(booking.checkOut)}</p>}
+    {booking.adults != null && <p>{booking.adults} người lớn{booking.children ? `, ${booking.children} trẻ em` : ''}</p>}
+    <p>Trạng thái: {bookingStatus[booking.status] ?? booking.status}</p>
+    {booking.totalAmount != null && <p>Tổng tiền: {money(booking.totalAmount)}</p>}
+    {booking.paymentState && <p>{booking.paymentState==='PAID' ? `Đã thanh toán${booking.paidAmount != null ? ` ${money(booking.paidAmount)}` : ''}` : 'Chưa thanh toán'}</p>}
+    <div className="mt-2 flex flex-wrap gap-2">
+      {booking.actions.includes('DETAIL') && <button type="button" disabled={!active} onClick={()=>read('BOOKING_DETAIL',booking.reference)} className="rounded-full border border-blue-200 px-3 py-1 text-xs text-[#0057FF] disabled:opacity-40">{READ_LABELS.BOOKING_DETAIL}</button>}
+      {booking.actions.includes('CANCEL') && <button type="button" disabled={!active} onClick={()=>read('CANCEL_PREVIEW',booking.reference)} className="rounded-full border border-rose-300 px-3 py-1 text-xs text-rose-700 disabled:opacity-40">{READ_LABELS.CANCEL_PREVIEW}</button>}
+    </div>
+  </article>;
+}
+/** Server-issued cancellation card. "Xác nhận hủy" is the only path to the cancel; it is locked while any request runs. */
+function PendingWriteCard({pending,active,confirm}:{pending:AgentPendingWrite;active:boolean;confirm:(id:string)=>void}) {
+  return <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm" data-testid="agent-cancel-card">
+    <p className="font-semibold">Hủy đơn{pending.hotelName ? `: ${pending.hotelName}` : ''}</p>
+    {pending.roomName && <p>{pending.roomName}</p>}
+    {pending.checkIn && pending.checkOut && <p>Ngày lưu trú: {civilDay(pending.checkIn)} → {civilDay(pending.checkOut)}</p>}
+    <p className="mt-1">{cancelOutcome[pending.outcome]}</p>
+    {pending.outcome==='CANCELLABLE_FULL_REFUND_REQUEST' && pending.refundAmount != null && <p className="font-medium">Số tiền yêu cầu hoàn: {money(pending.refundAmount)}</p>}
+    {pending.confirmable && <p className="text-xs text-slate-700">Hoàn tiền do quản trị viên xử lý sau khi hủy.</p>}
+    {pending.freeCancellationUntil && <p className="text-xs text-slate-700">Hạn hủy miễn phí: trước {instant(pending.freeCancellationUntil)}</p>}
+    {pending.confirmable && pending.confirmationId && <>
+      <button type="button" disabled={!active} onClick={()=>confirm(pending.confirmationId!)} className="mt-2 rounded-lg bg-rose-600 px-3 py-2 font-medium text-white disabled:opacity-40">Xác nhận hủy</button>
+      <p className="mt-1 text-xs text-slate-600">Thẻ xác nhận chỉ dùng một lần và hết hạn sau 5 phút{pending.expiresAt ? ` (${instant(pending.expiresAt)})` : ''}. Không bấm thì đơn không bị hủy.</p>
+    </>}
+  </div>;
+}
+function Answer({view,active,select,read,confirm}:{view:AgentConversation;active:boolean;select:(r:string)=>void;read:Read;confirm:(id:string)=>void}) {
   const notice=agentViewNotice(view);
   return <div className="mt-2 space-y-2">
     {view.outcome==='EMPTY' && view.errors.length===0 && <p>Không có kết quả phù hợp trong dữ liệu trả về.</p>}
     {view.results.map((card,i)=><ResultCard key={i} card={card} active={active} select={select} read={read} availability={canCheckAvailability(view)}/>)}
+    {view.bookings.map(b=><BookingCardView key={b.reference} booking={b} active={active} read={read}/>)}
+    {view.status==='MY_BOOKINGS' && view.bookings.length===0 && view.errors.length===0 && <p>Bạn chưa có đơn đặt phòng nào để hiển thị.</p>}
+    {view.pendingWrite && <PendingWriteCard pending={view.pendingWrite} active={active && view.requiredActions.includes('CONFIRM_CANCEL_BOOKING')} confirm={confirm}/>}
+    {view.writeResult?.refundRequested && view.writeResult.refundAmount != null && <p className="text-xs text-slate-700">Yêu cầu hoàn {money(view.writeResult.refundAmount)} đang chờ quản trị viên xử lý.</p>}
     {view.disclosures.map(d=>disclosures[d] ? <p className="text-xs text-slate-600" key={d}>{disclosures[d]}</p> : null)}
     {notice && <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">{notice.text}</p>}
   </div>;
@@ -83,10 +136,12 @@ function Chat({token}:{token:string}) {
   const pending=v?.pendingConfirmation;
   const proposals=v?.pendingProposals ?? [];
   const read:Read=(readType,reference)=>void session.send({kind:'reads',readType,...(reference ? {reference} : {})} as AgentCommand);
+  const confirmCancel=(confirmationId:string)=>void session.send({kind:'confirmations',pending:{confirmationType:'CANCEL_BOOKING',confirmationId}});
   const idle=!state.busy && !state.needsReload;
   const selectionReads:ReadType[]=v?.selection?.type==='HOTEL' ? ['HOTEL_DETAIL','ROOMS','REVIEWS']
     : v?.selection?.type==='ROOM' ? ['ROOM_DETAIL',...(canCheckAvailability(v) ? ['AVAILABILITY' as const] : [])] : [];
   const policySuggested=v?.suggestedReads.includes('CANCELLATION_POLICY') ?? false;
+  const bookingsSuggested=v?.suggestedReads.includes('MY_BOOKINGS') ?? false;
   const proposalText=(p:NonNullable<AgentConversation['pendingProposals']>[number])=>p.confirmationType==='STAY_DATES' ? `Nhận phòng ${civilDay(p.checkIn)} → trả phòng ${civilDay(p.checkOut)}`
     : p.confirmationType==='DESTINATION' ? `Điểm đến: ${p.cityName}`
       : [p.accommodationTypes?.length ? `Loại hình: ${p.accommodationTypes.join(', ')}` : '', p.amenityCodes?.length ? `Tiện ích: ${p.amenityCodes.join(', ')}` : ''].filter(Boolean).join(' · ');
@@ -97,13 +152,14 @@ function Chat({token}:{token:string}) {
     {open && <section id="checkinn-chat" role="dialog" aria-label="Trợ lý CheckInn" onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();close();}}} className="flex h-[min(680px,calc(100dvh-2rem))] w-[calc(100vw-2rem)] max-w-[410px] flex-col overflow-hidden rounded-2xl border border-[#DDDFE3] bg-[#F7F8FA] shadow-2xl">
       <header className="flex items-center justify-between bg-[#0057FF] px-4 py-3 text-white"><div><h2 className="font-semibold">Trợ lý CheckInn</h2><p className="text-xs text-blue-100">Tìm nơi nghỉ phù hợp với bạn</p></div><div className="flex"><button type="button" aria-label="Thu nhỏ chatbot" onClick={close} className="rounded p-2 hover:bg-white/20"><Minus size={18}/></button><button type="button" aria-label="Đóng chatbot" onClick={close} className="rounded p-2 hover:bg-white/20"><X size={18}/></button></div></header>
       <div className="flex-1 space-y-3 overflow-y-auto p-4" role="log" aria-label="Tin nhắn" aria-live="polite">
-        <div className="rounded-xl bg-white p-3 text-sm"><p>Xin chào! Tôi có thể giúp tìm khách sạn, xem phòng, đánh giá và so sánh các lựa chọn.</p><p className="mt-2 text-xs text-slate-600">Trợ lý chỉ tra cứu thông tin, chưa giữ phòng. Không thực hiện đặt chỗ, thanh toán, hủy hay hoàn tiền.</p></div>
-        {state.history.map((entry,i)=><div key={i} className={entry.role==='user' ? 'ml-8 rounded-xl bg-blue-100 p-3 text-sm' : 'mr-1 rounded-xl bg-white p-3 text-sm'}><p className="whitespace-pre-wrap break-words">{entry.text}</p>{entry.view && <Answer view={entry.view} active={!state.busy && !state.needsReload && v?.revision===entry.view.revision && v===entry.view} select={reference=>void session.send({kind:'selections',reference})} read={read}/>}</div>)}
+        <div className="rounded-xl bg-white p-3 text-sm"><p>Xin chào! Tôi có thể giúp tìm khách sạn, xem phòng, đánh giá và so sánh các lựa chọn.</p><p className="mt-2 text-xs text-slate-600">Trợ lý tra cứu thông tin, chưa giữ phòng và không tự đặt phòng hay thanh toán. Trợ lý chỉ hủy đơn của bạn khi bạn bấm &quot;Xác nhận hủy&quot;; hoàn tiền do quản trị viên xử lý.</p></div>
+        {state.history.map((entry,i)=><div key={i} className={entry.role==='user' ? 'ml-8 rounded-xl bg-blue-100 p-3 text-sm' : 'mr-1 rounded-xl bg-white p-3 text-sm'}><p className="whitespace-pre-wrap break-words">{entry.text}</p>{entry.view && <Answer view={entry.view} active={!state.busy && !state.needsReload && v?.revision===entry.view.revision && v===entry.view} select={reference=>void session.send({kind:'selections',reference})} read={read} confirm={confirmCancel}/>}</div>)}
         {state.busy && <p role="status" className="text-sm text-slate-600">Đang xử lý yêu cầu…</p>}
         <div ref={bottom}/>
       </div>
       <div className="space-y-2 border-t border-[#DDDFE3] bg-white p-3 text-sm">
         {state.error && <p role="alert" className="rounded-lg bg-amber-50 p-2 text-amber-900">{state.error}</p>}
+        {state.denied && state.error===SIGNED_OUT_MESSAGE && <Link href="/?login=1" className="text-[#0057FF] underline">Đăng nhập lại</Link>}
         {/* User-initiated only: one click sends the last message once with the current revision; never automatic. */}
         {state.retry && v && !state.busy && !state.needsReload && !state.denied && <button type="button" onClick={()=>void session.retry()} className="rounded-lg bg-blue-50 px-3 py-2 font-medium text-[#0057FF]">Thử lại</button>}
         {state.needsReload && <button type="button" disabled={state.busy} onClick={()=>void session.reload()} className="text-[#0057FF] underline">Tải lại trạng thái (không gửi lại)</button>}
@@ -116,9 +172,12 @@ function Chat({token}:{token:string}) {
             <button type="button" disabled={state.busy || state.needsReload} className="mt-1 font-medium text-[#0057FF] disabled:opacity-40" onClick={()=>void session.send({kind:'confirmations',pending:proposal})}>{proposalAction(proposal.confirmationType)}</button>
             <p className="text-xs">{proposalHint(proposal.confirmationType)}</p>
           </div>)}
-          {policySuggested && <div className="rounded-lg bg-blue-50 p-2"><p>Trợ lý không xử lý hủy đặt chỗ, nhưng có thể cho xem chính sách hủy chung.</p><button type="button" disabled={!idle} onClick={()=>read('CANCELLATION_POLICY')} className="mt-1 font-medium text-[#0057FF] disabled:opacity-40">{READ_LABELS.CANCELLATION_POLICY}</button></div>}
+          {policySuggested && <div className="rounded-lg bg-blue-50 p-2"><p>Trợ lý không đặt, hủy hay thanh toán theo tin nhắn. Bạn có thể xem chính sách hủy chung{bookingsSuggested ? ' hoặc mở Đơn của tôi để hủy bằng nút xác nhận' : ''}.</p><div className="mt-1 flex flex-wrap gap-3"><button type="button" disabled={!idle} onClick={()=>read('CANCELLATION_POLICY')} className="font-medium text-[#0057FF] disabled:opacity-40">{READ_LABELS.CANCELLATION_POLICY}</button>{bookingsSuggested && <button type="button" disabled={!idle} onClick={()=>read('MY_BOOKINGS')} className="font-medium text-[#0057FF] disabled:opacity-40">{READ_LABELS.MY_BOOKINGS}</button>}</div></div>}
           {selectionReads.length>0 && <div><p className="text-xs text-slate-600">Với lựa chọn hiện tại:</p><ReadButtons types={selectionReads} active={idle} read={read}/></div>}
-          {!policySuggested && state.history.length>0 && <button type="button" disabled={!idle} onClick={()=>read('CANCELLATION_POLICY')} className="text-xs text-[#0057FF] underline disabled:opacity-40">Chính sách hủy</button>}
+          <div className="flex flex-wrap gap-3">
+            {!policySuggested && state.history.length>0 && <button type="button" disabled={!idle} onClick={()=>read('CANCELLATION_POLICY')} className="text-xs text-[#0057FF] underline disabled:opacity-40">Chính sách hủy</button>}
+            {!bookingsSuggested && <button type="button" disabled={!idle} onClick={()=>read('MY_BOOKINGS')} className="text-xs text-[#0057FF] underline disabled:opacity-40">{READ_LABELS.MY_BOOKINGS}</button>}
+          </div>
           {v.pendingClarification && <p className="text-slate-600">Hãy trả lời câu hỏi làm rõ trong ô bên dưới.</p>}
           {v.selection?.type==='ROOM' && <p className="text-xs text-slate-600">Lựa chọn phòng chỉ có hiệu lực 30 giây từ lần tra cứu gốc, không tính lại khi chọn. Nếu hết hạn, hãy yêu cầu danh sách mới rồi chọn lại.</p>}
           {state.history.length===0 && <div className="flex flex-wrap gap-2">{['Tìm khách sạn ở Đà Nẵng','Tìm khách sạn ở Huế'].map(text=><button key={text} type="button" disabled={state.busy || state.needsReload} onClick={()=>{draftVersion.current++;setDraft(text);void send(text);}} className="rounded-full border border-blue-200 px-3 py-2 text-xs text-[#0057FF]">{text}</button>)}</div>}
