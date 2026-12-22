@@ -2,6 +2,10 @@ export interface PlacePhoto {
   id?: string;
   photoUrl: string;
   displayOrder?: number;
+  author?: string | null;
+  license?: string | null;
+  licenseUrl?: string | null;
+  sourceUrl?: string | null;
 }
 
 export interface PlaceReview {
@@ -27,9 +31,11 @@ export interface NearbyPlace {
   coverImageUrl?: string | null;
   detailUrl?: string | null;
   provinceName?: string | null;
+  dataSource?: string | null;
   distanceKm: number;
   estimatedTravelTimeMinutes: number;
-  isRoadDistance?: boolean;
+  /** True when routing was unavailable and distance/time are only estimated. */
+  distanceEstimated?: boolean | null;
   originLatitude?: number | null;
   originLongitude?: number | null;
   photos: PlacePhoto[];

@@ -3,6 +3,9 @@
 import React, { useState, useEffect } from "react";
 import { X, Star, ChevronLeft, ChevronRight, MapPin, Clock, MessageSquare, Image as ImageIcon, ExternalLink, Car, Navigation } from "lucide-react";
 import { NearbyPlace } from "@/types/place";
+import { COMMUNITY_ENABLED } from "@/lib/community/flag";
+import PlaceCommunitySummary from "@/components/community/PlaceCommunitySummary";
+import PhotoCredit from "@/components/PhotoCredit";
 
 interface PlaceReviewsModalProps {
   place: NearbyPlace | null;
@@ -39,6 +42,7 @@ export default function PlaceReviewsModal({ place, isOpen, onClose, hotelLat, ho
     : place.coverImageUrl ? [place.coverImageUrl] : [];
 
   const reviews = place.reviews || [];
+  const showCommunity = COMMUNITY_ENABLED && Boolean(place.id);
 
   const googleMapsUrl = (hotelLat != null && hotelLng != null)
     ? `https://www.google.com/maps/dir/?api=1&origin=${hotelLat},${hotelLng}&destination=${place.latitude},${place.longitude}&travelmode=driving`
@@ -72,7 +76,7 @@ export default function PlaceReviewsModal({ place, isOpen, onClose, hotelLat, ho
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 border border-sky-100 px-2.5 py-0.5 text-xs font-semibold text-sky-700">
                 <Car className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                ~{place.estimatedTravelTimeMinutes} phút ({place.distanceKm} km đường bộ)
+                ~{place.estimatedTravelTimeMinutes} phút ({place.distanceKm} km {place.distanceEstimated ? "ước tính" : "đường bộ"})
               </span>
             </div>
             <h3 className="text-xl font-bold text-gray-900">{place.name}</h3>
@@ -156,6 +160,8 @@ export default function PlaceReviewsModal({ place, isOpen, onClose, hotelLat, ho
                 )}
               </div>
 
+              <PhotoCredit photo={place.photos?.[activePhotoIndex]} />
+
               {/* Thumbnails */}
               {photos.length > 1 && (
                 <div className="flex gap-2 overflow-x-auto pb-1">
@@ -180,8 +186,10 @@ export default function PlaceReviewsModal({ place, isOpen, onClose, hotelLat, ho
             </div>
           )}
 
+          {showCommunity && place.id && <PlaceCommunitySummary placeId={place.id} placeName={place.name} />}
+
           {/* Reviews Section */}
-          <div className="space-y-4">
+          {(reviews.length > 0 || !showCommunity) && <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between border-b border-gray-100 pb-3 gap-2">
               <div className="flex items-center gap-2">
                 <MessageSquare className="w-5 h-5 text-blue-600" />
@@ -263,7 +271,7 @@ export default function PlaceReviewsModal({ place, isOpen, onClose, hotelLat, ho
                 Chưa có đánh giá chi tiết cho địa điểm này.
               </div>
             )}
-          </div>
+          </div>}
         </div>
 
         {/* Footer */}

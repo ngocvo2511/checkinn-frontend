@@ -23,3 +23,9 @@ for (const [label, props, expected] of [["default preserves distance", {}, true]
     assert.ok(html.includes("https://www.google.com/maps/dir/"));
   });
 }
+
+test("labels the distance as estimated when routing was unavailable", () => {
+  const render = (extra) => renderToStaticMarkup(React.createElement(PlaceCard, { place: { ...place, ...extra }, onSelect() {} }));
+  assert.ok(render({ distanceEstimated: true }).includes("km ước tính"));
+  assert.ok(render({ distanceEstimated: false }).includes("km đường bộ"));
+});
