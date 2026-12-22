@@ -32,6 +32,10 @@ export interface NearbyPlace {
   detailUrl?: string | null;
   provinceName?: string | null;
   dataSource?: string | null;
+  /** Wikipedia excerpt; must be shown with its source link. */
+  description?: string | null;
+  descriptionLang?: string | null;
+  descriptionUrl?: string | null;
   distanceKm: number;
   estimatedTravelTimeMinutes: number;
   /** True when routing was unavailable and distance/time are only estimated. */

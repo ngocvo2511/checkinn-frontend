@@ -6,6 +6,7 @@ import { NearbyPlace } from "@/types/place";
 import { COMMUNITY_ENABLED } from "@/lib/community/flag";
 import PlaceCommunitySummary from "@/components/community/PlaceCommunitySummary";
 import PhotoCredit from "@/components/PhotoCredit";
+import PlaceDescription from "@/components/PlaceDescription";
 
 interface PlaceReviewsModalProps {
   place: NearbyPlace | null;
@@ -185,6 +186,8 @@ export default function PlaceReviewsModal({ place, isOpen, onClose, hotelLat, ho
               <p className="text-sm">Chưa có hình ảnh</p>
             </div>
           )}
+
+          <PlaceDescription place={place} />
 
           {showCommunity && place.id && <PlaceCommunitySummary placeId={place.id} placeName={place.name} />}
 

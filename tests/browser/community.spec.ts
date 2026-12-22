@@ -371,7 +371,7 @@ test('admin reviews the report queue, hides content and closes reports',async({p
 
 test('nearby place popup shows community reviews, photo credit and estimated distance',async({page})=>{
  const hotelId='55555555-5555-4555-8555-555555555555';
- const nearby={...place,rating:null,userRatingsTotal:0,reviews:[],dataSource:'OSM_WIKIDATA',distanceKm:1.4,estimatedTravelTimeMinutes:6,distanceEstimated:true,
+ const nearby={...place,rating:null,userRatingsTotal:0,reviews:[],dataSource:'OSM_WIKIDATA',description:'Synthetic encyclopedia excerpt.',descriptionLang:'vi',descriptionUrl:'https://vi.wikipedia.org/wiki/Synthetic',distanceKm:1.4,estimatedTravelTimeMinutes:6,distanceEstimated:true,
   coverImageUrl:'https://photos.invalid/a.jpg',
   photos:[{id:'p1',photoUrl:'https://photos.invalid/a.jpg',author:'Synthetic Author',license:'CC BY-SA 4.0',licenseUrl:'https://creativecommons.org/licenses/by-sa/4.0',sourceUrl:'https://commons.wikimedia.org/wiki/File:A.jpg'}]};
  await mockApi(page,(route,url)=>{
@@ -391,6 +391,10 @@ test('nearby place popup shows community reviews, photo credit and estimated dis
  await expect(community.getByText('Synthetic travel story 1')).toBeVisible();
  await expect(community.getByText('(1 lượt)')).toBeVisible();
  await expect(community.getByRole('link',{name:'Đăng nhập để đánh giá'})).toBeVisible();
+ const about=page.getByTestId('place-description');
+ await expect(about.getByText('Synthetic encyclopedia excerpt.')).toBeVisible();
+ await expect(about.getByRole('link',{name:'Wikipedia'})).toHaveAttribute('href','https://vi.wikipedia.org/wiki/Synthetic');
+ await expect(about.getByRole('link',{name:'CC BY-SA 4.0'})).toBeVisible();
  const credit=page.getByTestId('photo-credit');
  await expect(credit.getByRole('link',{name:'Synthetic Author'})).toHaveAttribute('href','https://commons.wikimedia.org/wiki/File:A.jpg');
  await expect(credit.getByRole('link',{name:'CC BY-SA 4.0'})).toBeVisible();

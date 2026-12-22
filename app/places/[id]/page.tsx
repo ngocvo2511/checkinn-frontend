@@ -13,6 +13,7 @@ import type { NearbyPlace } from '@/types/place';
 import type { PlaceRating } from '@/types/social';
 import CommunityShell, { StateMessage, primaryButton, secondaryButton } from '@/components/community/CommunityShell';
 import PhotoCredit from '@/components/PhotoCredit';
+import PlaceDescription from '@/components/PlaceDescription';
 import PostFeed from '@/components/community/PostFeed';
 import { StarsDisplay } from '@/components/community/Stars';
 
@@ -71,6 +72,7 @@ export default function PlaceDetailPage() {
               {[place.address, place.provinceName].filter(Boolean).join(' · ')}
             </p>
           )}
+          <PlaceDescription place={place} className="mt-4" />
           <div className="mt-5 flex flex-wrap gap-2">
             {place.provinceName && (
               <Link href={`/search?cityName=${encodeURIComponent(place.provinceName)}`} className={primaryButton} data-testid="nearby-hotels">
