@@ -14,6 +14,7 @@ import type { PlaceRating } from '@/types/social';
 import CommunityShell, { StateMessage, primaryButton, secondaryButton } from '@/components/community/CommunityShell';
 import PhotoCredit from '@/components/PhotoCredit';
 import PlaceDescription from '@/components/PlaceDescription';
+import PlaceImage from '@/components/PlaceImage';
 import PostFeed from '@/components/community/PostFeed';
 import { StarsDisplay } from '@/components/community/Stars';
 
@@ -60,8 +61,7 @@ export default function PlaceDetailPage() {
     <CommunityShell>
       <section className="overflow-hidden rounded-2xl border border-[#DDDFE3] bg-white">
         {cover && (
-          // eslint-disable-next-line @next/next/no-img-element -- catalog images come from external providers
-          <img src={cover} alt={place.name} className="h-56 w-full object-cover md:h-72" />
+          <PlaceImage src={cover} alt={place.name} className="h-56 w-full object-cover md:h-72" />
         )}
         <div className="p-4 md:p-6">
           <PhotoCredit photo={place.photos?.find(photo => photo.photoUrl === cover)} className="mb-3" />

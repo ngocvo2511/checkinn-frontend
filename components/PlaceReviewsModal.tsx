@@ -6,6 +6,7 @@ import { NearbyPlace } from "@/types/place";
 import { COMMUNITY_ENABLED } from "@/lib/community/flag";
 import PlaceCommunitySummary from "@/components/community/PlaceCommunitySummary";
 import PhotoCredit from "@/components/PhotoCredit";
+import PlaceImage from "@/components/PlaceImage";
 import PlaceDescription from "@/components/PlaceDescription";
 
 interface PlaceReviewsModalProps {
@@ -135,10 +136,11 @@ export default function PlaceReviewsModal({ place, isOpen, onClose, hotelLat, ho
           {photos.length > 0 ? (
             <div className="space-y-3">
               <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-gray-100">
-                <img
+                <PlaceImage
                   src={photos[activePhotoIndex]}
                   alt={`${place.name} photo ${activePhotoIndex + 1}`}
                   className="w-full h-full object-cover"
+                  fallback={<p className="flex h-full items-center justify-center text-sm text-gray-500">Không tải được ảnh</p>}
                 />
                 {photos.length > 1 && (
                   <>

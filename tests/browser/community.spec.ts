@@ -395,6 +395,7 @@ test('nearby place popup shows community reviews, photo credit and estimated dis
  await expect(about.getByText('Synthetic encyclopedia excerpt.')).toBeVisible();
  await expect(about.getByRole('link',{name:'Wikipedia'})).toHaveAttribute('href','https://vi.wikipedia.org/wiki/Synthetic');
  await expect(about.getByRole('link',{name:'CC BY-SA 4.0'})).toBeVisible();
+ await expect(page.getByText('Không tải được ảnh')).toBeVisible();
  const credit=page.getByTestId('photo-credit');
  await expect(credit.getByRole('link',{name:'Synthetic Author'})).toHaveAttribute('href','https://commons.wikimedia.org/wiki/File:A.jpg');
  await expect(credit.getByRole('link',{name:'CC BY-SA 4.0'})).toBeVisible();

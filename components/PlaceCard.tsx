@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { Star, MapPin, Clock, MessageSquare, Image as ImageIcon, ExternalLink, Car, Navigation } from "lucide-react";
 import { NearbyPlace } from "@/types/place";
+import PlaceImage from "@/components/PlaceImage";
 import { COMMUNITY_ENABLED } from "@/lib/community/flag";
 
 interface PlaceCardProps {
@@ -36,6 +37,12 @@ export default function PlaceCard({ place, onSelect, hotelLat, hotelLng, showDis
     ? `https://www.google.com/maps/dir/?api=1&origin=${hotelLat},${hotelLng}&destination=${place.latitude},${place.longitude}&travelmode=driving`
     : `https://www.google.com/maps/dir/?api=1&destination=${place.latitude},${place.longitude}&travelmode=driving`;
 
+  const noPhoto = (
+    <div className="flex h-full w-full items-center justify-center bg-gray-50 text-gray-400">
+      <ImageIcon className="h-8 w-8 opacity-40" />
+    </div>
+  );
+
   return (
     <div 
       onClick={() => onSelect(place)}
@@ -44,17 +51,13 @@ export default function PlaceCard({ place, onSelect, hotelLat, hotelLng, showDis
       {/* Cover Image & Badges */}
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-gray-100">
         {coverUrl ? (
-          <img
+          <PlaceImage
             src={coverUrl}
             alt={place.name}
             className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-            loading="lazy"
+            fallback={noPhoto}
           />
-        ) : (
-          <div className="flex h-full w-full items-center justify-center bg-gray-50 text-gray-400">
-            <ImageIcon className="h-8 w-8 opacity-40" />
-          </div>
-        )}
+        ) : noPhoto}
 
         {/* Category Badge */}
         <div className="absolute left-3 top-3">
