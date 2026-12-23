@@ -199,6 +199,15 @@ export default function NearbyPlacesSection({
         </div>
       )}
 
+      {places.some((place) => place.dataSource?.startsWith("OSM")) && (
+        <p className="mt-4 text-xs text-gray-500">
+          Dữ liệu địa điểm ©{" "}
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className="underline">
+            những người đóng góp OpenStreetMap
+          </a>
+        </p>
+      )}
+
       {/* Place Reviews and Photo Gallery Modal */}
       <PlaceReviewsModal
         place={selectedPlace}
