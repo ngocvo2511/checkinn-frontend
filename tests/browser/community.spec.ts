@@ -368,3 +368,37 @@ test('admin reviews the report queue, hides content and closes reports',async({p
  ]);
  expect(api.calls.every(call=>call.auth==='Bearer synthetic-admin-token')).toBe(true);
 });
+
+test('nearby place popup shows community reviews, photo credit and estimated distance',async({page})=>{
+ const hotelId='55555555-5555-4555-8555-555555555555';
+ const nearby={...place,rating:null,userRatingsTotal:0,reviews:[],dataSource:'OSM_WIKIDATA',description:'Synthetic encyclopedia excerpt.',descriptionLang:'vi',descriptionUrl:'https://vi.wikipedia.org/wiki/Synthetic',distanceKm:1.4,estimatedTravelTimeMinutes:6,distanceEstimated:true,
+  coverImageUrl:'https://photos.invalid/a.jpg',
+  photos:[{id:'p1',photoUrl:'https://photos.invalid/a.jpg',author:'Synthetic Author',license:'CC BY-SA 4.0',licenseUrl:'https://creativecommons.org/licenses/by-sa/4.0',sourceUrl:'https://commons.wikimedia.org/wiki/File:A.jpg'}]};
+ await mockApi(page,(route,url)=>{
+  if(url.pathname===`/api/hotel/hotels/${hotelId}`)return json(route,{id:hotelId,name:'Synthetic Hotel',description:'Synthetic',starRating:4,
+   approvedStatus:'APPROVED',isActive:true,address:{street:'1 Test',latitude:16.07,longitude:108.22},mediaAssets:[],roomTypes:[],amenityCategories:[],policies:[]});
+  if(url.pathname==='/api/places/nearby')return json(route,[nearby]);
+  if(url.pathname===`/api/social/places/${placeId}/rating`)return json(route,{placeId,average:4,count:1});
+  if(url.pathname==='/api/social/posts'&&url.searchParams.get('placeId')===placeId)return json(route,{items:[review],nextCursor:null});
+  return json(route,[]);
+ });
+ await page.goto(`/hotel/${hotelId}`);
+ const section=page.locator('#nearby-places');
+ await expect(section.getByText('1.4 km ước tính')).toBeVisible();
+ await expect(section.getByRole('link',{name:/OpenStreetMap/})).toHaveAttribute('href','https://www.openstreetmap.org/copyright');
+ await section.getByRole('button',{name:/Chi tiết/}).click();
+ const community=page.getByTestId('place-community');
+ await expect(community.getByText('Synthetic travel story 1')).toBeVisible();
+ await expect(community.getByText('(1 lượt)')).toBeVisible();
+ await expect(community.getByRole('link',{name:'Đăng nhập để đánh giá'})).toBeVisible();
+ const about=page.getByTestId('place-description');
+ await expect(about.getByText('Synthetic encyclopedia excerpt.')).toBeVisible();
+ await expect(about.getByRole('link',{name:'Wikipedia'})).toHaveAttribute('href','https://vi.wikipedia.org/wiki/Synthetic');
+ await expect(about.getByRole('link',{name:'CC BY-SA 4.0'})).toBeVisible();
+ await expect(page.getByText('Không tải được ảnh')).toBeVisible();
+ const credit=page.getByTestId('photo-credit');
+ await expect(credit.getByRole('link',{name:'Synthetic Author'})).toHaveAttribute('href','https://commons.wikimedia.org/wiki/File:A.jpg');
+ await expect(credit.getByRole('link',{name:'CC BY-SA 4.0'})).toBeVisible();
+ await expect(page.getByText('Nhận xét từ du khách')).toHaveCount(0);
+ await noHorizontalScroll(page);
+});
