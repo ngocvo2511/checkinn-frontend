@@ -88,6 +88,9 @@ interface TripItemBase {
   version: number;
   createdAt: string;
   updatedAt: string;
+  /** HH:mm at the destination, both or neither, only on PLACE; absent from older backends. */
+  plannedStart?: string | null;
+  plannedEnd?: string | null;
 }
 
 export type TripItemOf<T extends TripItemType> = TripItemBase & {
@@ -115,6 +118,9 @@ export interface TripItemUpdate {
   title?: string;
   note?: string;
   required?: boolean;
+  /** HH:mm, both or neither, only on PLACE. */
+  plannedStart?: string;
+  plannedEnd?: string;
   selection?: TripSelectionByType[TripItemType];
 }
 
@@ -148,6 +154,11 @@ export interface TripInput {
   destination: string;
   startDate: string;
   endDate: string;
+}
+
+export interface TripFromItineraryInput extends TripInput {
+  requestId: string;
+  days: { date: string; items: { placeId: string; plannedStart?: string; plannedEnd?: string }[] }[];
 }
 
 export interface TripUpdate extends TripInput {

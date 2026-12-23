@@ -42,6 +42,7 @@ function NewTrip({ token }: { token: string }) {
     <>
       <Link href="/trips" className="inline-flex items-center gap-1 text-sm text-[#0057FF]"><ArrowLeft className="h-4 w-4" />Chuyến đi của tôi</Link>
       <h1 className="mt-2 text-2xl font-semibold">Tạo chuyến đi</h1>
+      <p className="mt-1 text-sm text-[#656F81]">Muốn có sẵn điểm tham quan và giờ giấc? <Link href="/trips/plan" className="font-medium text-[#0057FF]">Để hệ thống gợi ý lịch trình</Link></p>
       <form onSubmit={submit} className={`${card} mt-4 space-y-4`}>
         <div>
           <label htmlFor="trip-title" className="mb-1 block text-sm font-medium">Tên chuyến đi</label>

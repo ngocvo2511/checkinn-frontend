@@ -1,3 +1,5 @@
+import type { ItineraryDraft } from '../../types/itinerary.ts';
+import { isItineraryDraft } from './itineraries.ts';
 import { ApiRequestError, bookingFetch, responseError, transportError } from './request-error.ts';
 
 export interface AgentCard {
@@ -71,6 +73,8 @@ export interface AgentConversation {
    * older backends and from every other response; a malformed list is dropped (no history), never a failed snapshot.
    */
   history?: AgentHistoryEntry[];
+  /** The itinerary draft of the conversation; null when there is none, from an older backend, or when it is malformed. */
+  itinerary: ItineraryDraft | null;
 }
 export interface AgentHistoryEntry { role: 'USER' | 'ASSISTANT'; text: string }
 /** Bounds of a history line: the server keeps at most 8; a request is at most 4096 bytes, an answer is bounded by the 1 MiB state; 16000 characters is far above any template answer. */
@@ -194,7 +198,8 @@ export function parseConversation(value: unknown): AgentConversation {
   return { ...(value as unknown as AgentConversation), retryable: value.retryable === true, suggestedReads,
     bookings: (value.bookings ?? []) as AgentBookingCard[], pendingWrite: (value.pendingWrite ?? null) as AgentPendingWrite | null,
     writeResult: (value.writeResult ?? null) as AgentWriteResult | null,
-    history: validHistory(value.history) ? value.history.map(e => ({ role: e.role, text: e.text })) : undefined };
+    history: validHistory(value.history) ? value.history.map(e => ({ role: e.role, text: e.text })) : undefined,
+    itinerary: isItineraryDraft(value.itinerary) ? { request: value.itinerary.request, plan: value.itinerary.plan } : null };
 }
 export type AgentCommand = { kind: 'messages'; message: string } | { kind: 'selections'; reference: string }
   /** CANCEL_BOOKING: only the server-issued confirmationId of the current pendingWrite (button click, never text). */

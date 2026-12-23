@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { MessageCircle, Minus, Send, X } from 'lucide-react';
+import AgentItineraryCard, { OpenItinerary } from '@/components/AgentItineraryCard';
 import { useAuth } from '@/hooks/useAuth';
 import { AgentSession, ConversationMemory, READ_LABELS, SIGNED_OUT_MESSAGE, accountKey, agentViewNotice, forgetConversation } from '@/lib/agent-session';
 import { agentRequest, bookingLinkHref, type AgentBookingCard, type AgentCard, type AgentCommand, type AgentConversation, type AgentPendingWrite, type ReadType } from '@/lib/api/agent';
@@ -98,7 +99,7 @@ function PendingWriteCard({pending,active,confirm}:{pending:AgentPendingWrite;ac
     </>}
   </div>;
 }
-function Answer({view,active,select,read,confirm}:{view:AgentConversation;active:boolean;select:(r:string)=>void;read:Read;confirm:(id:string)=>void}) {
+function Answer({view,userId,active,select,read,confirm}:{view:AgentConversation;userId:string;active:boolean;select:(r:string)=>void;read:Read;confirm:(id:string)=>void}) {
   const notice=agentViewNotice(view);
   return <div className="mt-2 space-y-2">
     {view.outcome==='EMPTY' && view.errors.length===0 && <p>Không có kết quả phù hợp trong dữ liệu trả về.</p>}
@@ -107,6 +108,7 @@ function Answer({view,active,select,read,confirm}:{view:AgentConversation;active
     {view.status==='MY_BOOKINGS' && view.bookings.length===0 && view.errors.length===0 && <p>Bạn chưa có đơn đặt phòng nào để hiển thị.</p>}
     {view.pendingWrite && <PendingWriteCard pending={view.pendingWrite} active={active && view.requiredActions.includes('CONFIRM_CANCEL_BOOKING')} confirm={confirm}/>}
     {view.writeResult?.refundRequested && view.writeResult.refundAmount != null && <p className="text-xs text-slate-700">Yêu cầu hoàn {money(view.writeResult.refundAmount)} đang chờ quản trị viên xử lý.</p>}
+    {view.status==='ITINERARY' && view.itinerary && <AgentItineraryCard draft={view.itinerary} userId={userId} active={active}/>}
     {view.disclosures.map(d=>disclosures[d] ? <p className="text-xs text-slate-600" key={d}>{disclosures[d]}</p> : null)}
     {notice && <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">{notice.text}</p>}
   </div>;
@@ -169,7 +171,8 @@ function Chat({token,subject}:{token:string;subject:string}) {
       <header className="flex items-center justify-between bg-[#0057FF] px-4 py-3 text-white"><div><h2 className="font-semibold">Trợ lý CheckInn</h2><p className="text-xs text-blue-100">Tìm nơi nghỉ phù hợp với bạn</p></div><div className="flex items-center">{v && <button type="button" disabled={state.busy} onClick={startNew} className="mr-1 rounded-full border border-white/60 px-3 py-1 text-xs font-medium hover:bg-white/20 disabled:opacity-50">Cuộc trò chuyện mới</button>}<button type="button" aria-label="Thu nhỏ chatbot" onClick={close} className="rounded p-2 hover:bg-white/20"><Minus size={18}/></button><button type="button" aria-label="Đóng chatbot" onClick={close} className="rounded p-2 hover:bg-white/20"><X size={18}/></button></div></header>
       <div className="flex-1 space-y-3 overflow-y-auto p-4" role="log" aria-label="Tin nhắn" aria-live="polite">
         <div className="rounded-xl bg-white p-3 text-sm"><p>Xin chào! Tôi có thể giúp tìm khách sạn, xem phòng, đánh giá và so sánh các lựa chọn.</p><p className="mt-2 text-xs text-slate-600">Trợ lý tra cứu thông tin, chưa giữ phòng và không tự đặt phòng hay thanh toán. Trợ lý chỉ hủy đơn của bạn khi bạn bấm &quot;Xác nhận hủy&quot;; hoàn tiền do quản trị viên xử lý.</p></div>
-        {state.history.map((entry,i)=>entry.notice ? <p key={i} role="note" className="border-t border-[#DDDFE3] pt-2 text-center text-xs text-slate-500">{entry.text}</p> : <div key={i} className={entry.role==='user' ? 'ml-8 rounded-xl bg-blue-100 p-3 text-sm' : 'mr-1 rounded-xl bg-white p-3 text-sm'}><p className="whitespace-pre-wrap break-words">{entry.text}</p>{entry.view && <Answer view={entry.view} active={!state.busy && !state.needsReload && v?.revision===entry.view.revision && v===entry.view} select={reference=>void session.send({kind:'selections',reference})} read={read} confirm={confirmCancel}/>}</div>)}
+        {state.history.map((entry,i)=>entry.notice ? <p key={i} role="note" className="border-t border-[#DDDFE3] pt-2 text-center text-xs text-slate-500">{entry.text}</p> : <div key={i} className={entry.role==='user' ? 'ml-8 rounded-xl bg-blue-100 p-3 text-sm' : 'mr-1 rounded-xl bg-white p-3 text-sm'}><p className="whitespace-pre-wrap break-words">{entry.text}</p>{entry.view && <Answer view={entry.view} userId={subject} active={!state.busy && !state.needsReload && v?.revision===entry.view.revision && v===entry.view} select={reference=>void session.send({kind:'selections',reference})} read={read} confirm={confirmCancel}/>}</div>)}
+        {v?.itinerary && v.status==='SNAPSHOT' && <AgentItineraryCard draft={v.itinerary} userId={subject} active={idle}/>}
         {state.busy && <p role="status" className="text-sm text-slate-600">Đang xử lý yêu cầu…</p>}
         <div ref={bottom}/>
       </div>
@@ -200,6 +203,7 @@ function Chat({token,subject}:{token:string;subject:string}) {
             {!policySuggested && state.history.length>0 && <button type="button" disabled={!idle} onClick={()=>read('CANCELLATION_POLICY')} className="text-xs text-[#0057FF] underline disabled:opacity-40">Chính sách hủy</button>}
             {!bookingsSuggested && <button type="button" disabled={!idle} onClick={()=>read('MY_BOOKINGS')} className="text-xs text-[#0057FF] underline disabled:opacity-40">{READ_LABELS.MY_BOOKINGS}</button>}
           </div>
+          {v.itinerary && !['ITINERARY','SNAPSHOT'].includes(v.status) && <div><p className="mb-1 text-xs text-slate-600">Lịch trình đang soạn: {v.itinerary.plan.base.label || 'chưa đặt tên'}, {v.itinerary.plan.days.length} ngày</p><OpenItinerary draft={v.itinerary} userId={subject} active={idle}/></div>}
           {v.pendingClarification && <p className="text-slate-600">Hãy trả lời câu hỏi làm rõ trong ô bên dưới.</p>}
           {v.selection?.type==='ROOM' && <p className="text-xs text-slate-600">Lựa chọn phòng chỉ có hiệu lực 30 giây từ lần tra cứu gốc, không tính lại khi chọn. Nếu hết hạn, hãy yêu cầu danh sách mới rồi chọn lại.</p>}
           {state.history.length===0 && <Suggestions disabled={state.busy || state.needsReload} send={text=>{draftVersion.current++;setDraft(text);void send(text);}}/>}

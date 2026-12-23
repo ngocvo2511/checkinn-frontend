@@ -5,7 +5,7 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8
 
 export type TravelErrorCode =
   | 'VALIDATION' | 'UNAUTHORIZED' | 'FORBIDDEN' | 'NOT_FOUND' | 'CONFLICT'
-  | 'UNAVAILABLE' | 'NETWORK' | 'TIMEOUT' | 'INVALID_RESPONSE' | 'UNKNOWN';
+  | 'RATE_LIMITED' | 'UNAVAILABLE' | 'NETWORK' | 'TIMEOUT' | 'INVALID_RESPONSE' | 'UNKNOWN';
 
 const MESSAGES: Record<TravelErrorCode, string> = {
   VALIDATION: 'Thông tin chưa hợp lệ. Vui lòng kiểm tra lại.',
@@ -13,6 +13,7 @@ const MESSAGES: Record<TravelErrorCode, string> = {
   FORBIDDEN: 'Bạn không có quyền thực hiện thao tác này.',
   NOT_FOUND: 'Nội dung không còn tồn tại hoặc chưa được công bố.',
   CONFLICT: 'Dữ liệu vừa thay đổi hoặc chưa ở trạng thái phù hợp. Hãy tải lại rồi thử lại.',
+  RATE_LIMITED: 'Bạn thao tác hơi nhanh. Vui lòng đợi một chút rồi thử lại.',
   UNAVAILABLE: 'Dịch vụ đang tạm gián đoạn. Vui lòng thử lại sau.',
   NETWORK: 'Không thể kết nối. Vui lòng thử lại.',
   TIMEOUT: 'Yêu cầu mất quá nhiều thời gian. Vui lòng thử lại.',
@@ -43,7 +44,7 @@ const SERVER_MESSAGES: Record<string, string> = {
 };
 
 const STATUS_CODES: Record<number, TravelErrorCode> = {
-  400: 'VALIDATION', 401: 'UNAUTHORIZED', 403: 'FORBIDDEN', 404: 'NOT_FOUND', 409: 'CONFLICT',
+  400: 'VALIDATION', 401: 'UNAUTHORIZED', 403: 'FORBIDDEN', 404: 'NOT_FOUND', 409: 'CONFLICT', 422: 'VALIDATION', 429: 'RATE_LIMITED',
   502: 'UNAVAILABLE', 503: 'UNAVAILABLE', 504: 'TIMEOUT',
 };
 
@@ -51,7 +52,7 @@ export class TravelApiError extends Error {
   readonly code: TravelErrorCode;
   readonly status: number;
   readonly field: string | null;
-  /** The server's machine code (body.error), for callers that branch on a specific rule. */
+  /** The server's machine code (body.error, or body.code in the agent's envelope), for callers that branch on a specific rule. */
   readonly serverCode: string | null;
   constructor(code: TravelErrorCode, status = 0, message?: string, field: string | null = null, serverCode: string | null = null) {
     super(message ?? MESSAGES[code]);
@@ -68,8 +69,8 @@ async function toError(response: Response, messages: Record<string, string>): Pr
   try {
     const body: unknown = await response.json();
     if (body && typeof body === 'object') {
-      const { error, fields } = body as { error?: unknown; fields?: unknown };
-      const serverCode = typeof error === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(error) ? error : null;
+      const { error, code: agentCode, fields } = body as { error?: unknown; code?: unknown; fields?: unknown };
+      const serverCode = [error, agentCode].find((v): v is string => typeof v === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(v)) ?? null;
       const field = fields && typeof fields === 'object' && !Array.isArray(fields) ? Object.keys(fields)[0] ?? null : null;
       if (serverCode && messages[serverCode]) return new TravelApiError(code, response.status, messages[serverCode], field, serverCode);
       if (field) return new TravelApiError(code, response.status, `Trường "${field}" chưa hợp lệ.`, field, serverCode);
