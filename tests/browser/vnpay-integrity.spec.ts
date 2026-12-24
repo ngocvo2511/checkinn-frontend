@@ -72,6 +72,8 @@ test('the pay button stays disabled after a redirect URL is returned', async ({ 
   await page.getByText('Thanh toán qua VNPay').click();
   const pay = page.getByRole('button', { name: /Xác nhận|Đang xử lý/ });
   await pay.click();
+  // The button is already disabled while the request runs; pageshow only resets it once the redirect has started.
+  await expect(page).toHaveURL(/#vnpay$/);
   await expect(pay).toBeDisabled();
   await expect(pay).toHaveText('Đang xử lý...');
   await page.evaluate(() => window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })));

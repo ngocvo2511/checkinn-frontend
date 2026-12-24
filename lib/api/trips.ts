@@ -1,5 +1,5 @@
 import type {
-  TripDay, TripDetail, TripInput, TripItem, TripItemInput, TripItemType, TripItemUpdate, TripSummary, TripUpdate,
+  TripDay, TripDetail, TripFromItineraryInput, TripInput, TripItem, TripItemInput, TripItemType, TripItemUpdate, TripSummary, TripUpdate,
 } from '../../types/trip.ts';
 import type { Page } from '../../types/travel.ts';
 import { isCount, isObject, isPage, isText, query, travelRequest } from './travel-request.ts';
@@ -11,6 +11,7 @@ export const TRIP_MESSAGES: Record<string, string> = {
   ITEM_TYPE_IMMUTABLE: 'Không thể đổi loại của mục đã thêm.',
   LISTING_NOT_FOUND: 'Dịch vụ này không còn được mở bán hoặc chưa được công bố.',
   STALE_VERSION: 'Lịch trình vừa được thay đổi ở nơi khác. Hãy tải lại rồi thử lại.',
+  REQUEST_ID_CONFLICT: 'Lịch trình này đã được lưu với nội dung khác. Hãy tải lại trang rồi thử lại.',
   DEPENDENCY_UNAVAILABLE: 'Chưa thể kiểm tra dịch vụ lúc này. Vui lòng thử lại sau.',
 };
 
@@ -56,6 +57,7 @@ export const isTripItem = (v: unknown): v is TripItem => {
   return isText(v.id) && isText(v.dayId) && isCount(v.sortOrder) && isNullableText(v.title) && isNullableText(v.note)
     && (sellable ? typeof v.required === 'boolean' : v.required === null)
     && ITEM_SHAPES[type].selection(v.selection) && ITEM_SHAPES[type].display(v.display)
+    && [v.plannedStart, v.plannedEnd].every(time => time === undefined || isNullableText(time))
     && isNullableText(v.activeOrderId) && isCount(v.version) && isText(v.createdAt) && isText(v.updatedAt);
 };
 
@@ -78,6 +80,8 @@ export const tripApi = {
   get: (token: string, tripId: string) => api.call<TripDetail>(path(tripId), { token }, isTripDetail),
   create: (token: string, input: TripInput) =>
     api.call<TripDetail>('', { token, method: 'POST', json: input }, isTripDetail),
+  createFromItinerary: (token: string, input: TripFromItineraryInput) =>
+    api.call<TripDetail>('/from-itinerary', { token, method: 'POST', json: input }, isTripDetail),
   update: (token: string, tripId: string, input: TripUpdate) =>
     api.call<TripDetail>(path(tripId), { token, method: 'PUT', json: input }, isTripDetail),
   remove: (token: string, tripId: string) => api.callEmpty(path(tripId), { token, method: 'DELETE' }),

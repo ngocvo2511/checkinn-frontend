@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { CalendarDays, MapPinned, Plus } from 'lucide-react';
+import { CalendarDays, MapPinned, Plus, Sparkles } from 'lucide-react';
 import { tripApi } from '@/lib/api/trips';
 import type { TripSummary } from '@/types/trip';
 import RequireLogin from '@/components/trips/RequireLogin';
-import { ErrorNote, StateMessage, card, errorText, formatDate, primaryButton } from '@/components/travel/TravelShell';
+import { ErrorNote, StateMessage, card, errorText, formatDate, primaryButton, secondaryButton } from '@/components/travel/TravelShell';
 
 function TripList({ token }: { token: string }) {
   const [trips, setTrips] = useState<TripSummary[] | null>(null);
@@ -20,7 +20,10 @@ function TripList({ token }: { token: string }) {
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="flex items-center gap-2 text-2xl font-semibold"><MapPinned className="h-6 w-6 text-[#0057FF]" />Chuyến đi của tôi</h1>
-        <Link href="/trips/new" className={primaryButton}><Plus className="h-4 w-4" />Tạo chuyến đi</Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/trips/plan" className={secondaryButton}><Sparkles className="h-4 w-4" />Gợi ý lịch trình</Link>
+          <Link href="/trips/new" className={primaryButton}><Plus className="h-4 w-4" />Tạo chuyến đi</Link>
+        </div>
       </div>
       <div className="mt-5 space-y-3">
         <ErrorNote message={error} />
