@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {AgentSession} from '../lib/agent-session.ts';
-import {parseConversation,agentRequest} from '../lib/api/agent.ts';
+import {parseConversation,agentRequest,statedPreferences} from '../lib/api/agent.ts';
 import {ApiRequestError} from '../lib/api/request-error.ts';
 const id='a'.repeat(22),ref='ref_'+'b'.repeat(32);
 const view=(revision=0,patch={})=>({conversationId:id,revision,status:'SNAPSHOT',outcome:null,message:null,criteria:{},missingCriteria:[],pendingClarification:null,pendingConfirmation:null,selection:null,results:[],requiredActions:[],disclosures:[],errors:[],ingressGeneration:null,...patch});
@@ -202,4 +202,10 @@ test('phase 7: session dispatches a READ only for a current card, the current se
  await s.send({kind:'reads',readType:'ROOMS',reference:ref});await s.send({kind:'reads',readType:'CANCELLATION_POLICY'});
  assert.deepEqual(sent.map(c=>c.readType),['ROOMS','CANCELLATION_POLICY']);
  assert.deepEqual(s.snapshot().history.filter(h=>h.role==='user').map(h=>h.text),['Xem phòng','Xem chính sách hủy chung']);
+});
+test('stated wishes are shown only when the server sends a clean list',()=>{
+ const wishes=criteria=>statedPreferences(parseConversation(view(1,{criteria})));
+ assert.deepEqual(wishes({cityName:'Huế',preferences:['yên tĩnh','gần biển']}),['yên tĩnh','gần biển']);
+ for(const criteria of [null,{},{preferences:null},{preferences:'yên tĩnh'},{preferences:[1,{},'x'.repeat(101)]}])assert.deepEqual(wishes(criteria),[]);
+ assert.deepEqual(statedPreferences(null),[]);
 });
