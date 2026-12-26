@@ -29,10 +29,12 @@ test('login from the home dialog rejects a wrong password and stores the token w
   expect(await page.evaluate(()=>localStorage.getItem('token'))).toBeNull();
   await page.getByPlaceholder('Nhập mật khẩu').fill('right-password');
   await page.getByRole('button',{name:'Tiếp tục',exact:true}).click();
-  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('token')).catch(()=>null)).toBe('synthetic-login-token');
-  const stored=await page.evaluate(()=>({user:JSON.parse(localStorage.getItem('user')||'{}'),expires:Number(localStorage.getItem('token-expires-at'))}));
-  expect(stored.user.userId).toBe('55555555-5555-4555-8555-555555555555');
-  expect(stored.expires).toBeGreaterThan(Date.now()+800_000);
+  // The page reloads itself after login, so any single evaluate can lose its context; read everything inside the poll.
+  await expect.poll(()=>page.evaluate(()=>({
+    token:localStorage.getItem('token'),
+    userId:JSON.parse(localStorage.getItem('user')||'{}').userId,
+    keepsLifetime:Number(localStorage.getItem('token-expires-at'))>Date.now()+800_000,
+  })).catch(()=>null)).toEqual({token:'synthetic-login-token',userId:'55555555-5555-4555-8555-555555555555',keepsLifetime:true});
 });
 test('owner registration completes OTP verification and then signs in',async ({page}) => {
   const calls:{path:string,auth?:string}[]=[];
