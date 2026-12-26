@@ -29,10 +29,12 @@ test('login from the home dialog rejects a wrong password and stores the token w
   expect(await page.evaluate(()=>localStorage.getItem('token'))).toBeNull();
   await page.getByPlaceholder('Nhập mật khẩu').fill('right-password');
   await page.getByRole('button',{name:'Tiếp tục',exact:true}).click();
-  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('token')).catch(()=>null)).toBe('synthetic-login-token');
-  const stored=await page.evaluate(()=>({user:JSON.parse(localStorage.getItem('user')||'{}'),expires:Number(localStorage.getItem('token-expires-at'))}));
-  expect(stored.user.userId).toBe('55555555-5555-4555-8555-555555555555');
-  expect(stored.expires).toBeGreaterThan(Date.now()+800_000);
+  // The page reloads itself after login, so any single evaluate can lose its context; read everything inside the poll.
+  await expect.poll(()=>page.evaluate(()=>({
+    token:localStorage.getItem('token'),
+    userId:JSON.parse(localStorage.getItem('user')||'{}').userId,
+    keepsLifetime:Number(localStorage.getItem('token-expires-at'))>Date.now()+800_000,
+  })).catch(()=>null)).toEqual({token:'synthetic-login-token',userId:'55555555-5555-4555-8555-555555555555',keepsLifetime:true});
 });
 test('owner registration completes OTP verification and then signs in',async ({page}) => {
   const calls:{path:string,auth?:string}[]=[];
@@ -50,9 +52,8 @@ test('owner registration completes OTP verification and then signs in',async ({p
   const digits=page.locator('input[maxlength="1"]');
   for(let i=0;i<6;i++) await digits.nth(i).fill(String(i+1));
   await page.getByRole('button',{name:/Xác thực/}).click();
-  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('token')).catch(()=>null)).toBe('synthetic-registered-token');
+  await expect.poll(()=>page.evaluate(()=>[localStorage.getItem('token'),JSON.parse(localStorage.getItem('user')||'{}').userId]).catch(()=>null)).toEqual(['synthetic-registered-token','55555555-5555-4555-8555-555555555555']);
   expect(calls.some(call=>call.path==='/api/auth/otp/verify')).toBe(true);
-  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('user')||'{}').userId)).toBe('55555555-5555-4555-8555-555555555555');
 });
 test('logout calls the revocation endpoint and clears the stored session and expiry',async ({page}) => {
   const calls:{path:string,auth?:string}[]=[];
@@ -67,8 +68,7 @@ test('logout calls the revocation endpoint and clears the stored session and exp
   await page.goto('/');
   await page.getByRole('button',{name:/Synthetic Guest/}).click();
   await page.getByRole('button',{name:'Đăng xuất',exact:true}).click();
-  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('token')).catch(()=>'pending')).toBeNull();
-  expect(await page.evaluate(()=>[localStorage.getItem('user'),localStorage.getItem('token-expires-at')])).toEqual([null,null]);
+  await expect.poll(()=>page.evaluate(()=>['token','user','token-expires-at'].map(k=>localStorage.getItem(k))).catch(()=>null)).toEqual([null,null,null]);
   expect(calls.find(call=>call.path==='/api/auth/logout')?.auth).toBe('Bearer synthetic-active-token');
 });
 
@@ -82,19 +82,18 @@ test('a browser holding only legacy keys ends signed out',async ({page}) => {
     localStorage.setItem('user',JSON.stringify({userId:'55555555-5555-4555-8555-555555555555',role:'CUSTOMER',email:'guest@example.invalid',fullName:'Legacy',provider:'google'}));
   });
   await page.goto('/');
-  await expect.poll(()=>page.evaluate(()=>['authToken','accessToken','userId','user','token'].map(k=>localStorage.getItem(k)))).toEqual([null,null,null,null,null]);
+  await expect.poll(()=>page.evaluate(()=>['authToken','accessToken','userId','user','token'].map(k=>localStorage.getItem(k))).catch(()=>null)).toEqual([null,null,null,null,null]);
   await expect(page.getByRole('button',{name:'Đăng nhập',exact:true}).first()).toBeVisible();
 });
 test('an expired access token is renewed through the refresh cookie and the call is retried',async ({page}) => {
   const calls:{path:string,auth?:string}[]=[];
-  let renewed=false;
   await page.route('**/*',async route => {
     const url=new URL(route.request().url());
     if(url.port==='8080') {
       const request=route.request();
       if(request.method()==='OPTIONS')return route.fulfill({status:204,headers:gatewayCors});
       calls.push({path:url.pathname,auth:request.headers()['authorization']});
-      if(url.pathname==='/api/auth/refresh'){renewed=true;return route.fulfill({headers:gatewayCors,json:sessionBody('synthetic-renewed-token')});}
+      if(url.pathname==='/api/auth/refresh')return route.fulfill({headers:gatewayCors,json:sessionBody('synthetic-renewed-token')});
       if(url.pathname==='/api/user/profile')return route.fulfill({status:request.headers()['authorization']==='Bearer synthetic-renewed-token'?200:401,headers:gatewayCors,json:{userId:'55555555-5555-4555-8555-555555555555',email:'guest@example.invalid',fullName:'Synthetic Guest'}});
       return route.fulfill({headers:gatewayCors,json:[]});
     }
@@ -109,8 +108,7 @@ test('an expired access token is renewed through the refresh cookie and the call
     localStorage.setItem('user',JSON.stringify({userId:'55555555-5555-4555-8555-555555555555',token:'synthetic-stale-token',role:'CUSTOMER',email:'guest@example.invalid',fullName:'Synthetic Guest',provider:'credentials'}));
   });
   await page.goto('/personal-data');
-  await expect.poll(()=>renewed).toBe(true);
-  expect(calls.filter(c=>c.path==='/api/user/profile').map(c=>c.auth)).toEqual(['Bearer synthetic-stale-token','Bearer synthetic-renewed-token']);
+  await expect.poll(()=>calls.filter(c=>c.path==='/api/user/profile').map(c=>c.auth)).toEqual(['Bearer synthetic-stale-token','Bearer synthetic-renewed-token']);
   expect(await page.evaluate(()=>localStorage.getItem('token'))).toBe('synthetic-renewed-token');
 });
 
@@ -185,7 +183,7 @@ test('logout with the network aborted keeps the session and offers a retry',asyn
   expect(await page.evaluate(()=>localStorage.getItem('token'))).toBe('synthetic-active-token');
   fail=false;
   await page.getByRole('button',{name:'Thử lại'}).click();
-  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('token'))).toBeNull();
+  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('token')).catch(()=>'pending')).toBeNull();
 });
 
 const fillSignup=async (page:import('@playwright/test').Page)=>{
@@ -205,15 +203,15 @@ test('OTP verification is sent with credentials so the refresh cookie is kept',a
   await mockGateway(page,calls,{'/api/auth/register':()=>({json:{email:'guest@example.invalid',verificationRequired:true}}),'/api/auth/otp/verify':()=>({json:{verified:true,message:'ok',...sessionBody('synthetic-registered-token')}}),'/api/auth/refresh':()=>({status:401,json:{}})});
   await page.addInitScript(() => {
     const original=window.fetch.bind(window);
-    (window as unknown as {__verifyCredentials?:string}).__verifyCredentials='';
     window.fetch=(input,init)=>{
-      if(String(input instanceof Request?input.url:input).includes('/api/auth/otp/verify'))(window as unknown as {__verifyCredentials?:string}).__verifyCredentials=String(init?.credentials);
+      if(String(input instanceof Request?input.url:input).includes('/api/auth/otp/verify'))sessionStorage.setItem('verify-credentials',String(init?.credentials));
       return original(input,init);
     };
   });
   await fillSignup(page);
   await page.getByRole('button',{name:/Xác thực/}).click();
-  await expect.poll(()=>page.evaluate(()=>(window as unknown as {__verifyCredentials?:string}).__verifyCredentials)).toBe('include');
+  // Kept in sessionStorage because the page reloads after a successful verification.
+  await expect.poll(()=>page.evaluate(()=>sessionStorage.getItem('verify-credentials')).catch(()=>null)).toBe('include');
 });
 test('a rate-limited resend shows a Vietnamese wait message and disables resend',async ({page}) => {
   const calls:{path:string,auth?:string}[]=[];

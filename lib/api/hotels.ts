@@ -261,6 +261,8 @@ type MatchedHotel=Hotel & {matchedOffer:RoomOffer};
 interface ReviewFacts {hotelId:string;totalReviews:number;averageRating:number|null;}
 export interface HotelOfferPageParams extends SearchHotelsParams {
   page?:number;size?:number;sort?:string;starRatings?:number[];guestRatings?:number[];amenities?:string[];
+  /** Description of the wanted hotel; results are then ordered by fit and `sort` is not sent. */
+  q?:string;
 }
 export interface HotelOfferPage {
   content:Array<MatchedHotel & {reviews:ReviewFacts}>;page:number;size:number;sort:string;
@@ -292,21 +294,27 @@ export const hotelApi = {
   async searchHotelOfferPage(params:HotelOfferPageParams):Promise<HotelOfferPage> {
     const pageNumber=params.page??0,size=params.size??20,sort=params.sort??'DEFAULT';
     if(!Number.isSafeInteger(pageNumber)||pageNumber<0||pageNumber>2147483647||!Number.isSafeInteger(size)||size<1||size>50||!['DEFAULT','PRICE_ASC','PRICE_DESC','RATING_DESC'].includes(sort))throw new ReadApiError('VALIDATION');
+    const text=params.q?.trim()??'';
+    if(text&&(text.length<2||text.length>300))throw new ReadApiError('VALIDATION');
     const query=new URLSearchParams();
-    for(const [key,value] of Object.entries({...params,page:pageNumber,size,sort})){
+    for(const [key,value] of Object.entries({...params,q:text,page:pageNumber,size,sort:text?undefined:sort})){
       if(Array.isArray(value))for(const item of value)query.append(key,String(item));
       else if(value!==undefined&&value!=='')query.set(key,String(value));
     }
     const data=await readJson(`${API_BASE_URL}/api/hotel/hotels/offers/page?${query}`);
     if(!data||typeof data!=='object'||Array.isArray(data))throw new ReadApiError('INVALID_RESPONSE');
-    const raw=data as {content:unknown;page:number;size:number;sort:string;totalElements:number;totalPages:number;availableAmenities:unknown};
-    if(raw.page!==pageNumber||raw.size!==size||raw.sort!==sort||!Number.isSafeInteger(raw.totalElements)||raw.totalElements<0||raw.totalPages!==Math.ceil(raw.totalElements/size)||!Array.isArray(raw.availableAmenities)||!raw.availableAmenities.every(v=>typeof v==='string'&&v.trim()&&v.length<=255)||new Set(raw.availableAmenities).size!==raw.availableAmenities.length)throw new ReadApiError('INVALID_RESPONSE');
+    const raw=data as {search?:{mode?:unknown}|null;content:unknown;page:number;size:number;sort:string;totalElements:number;totalPages:number;availableAmenities:unknown};
+    if(raw.page!==pageNumber||raw.size!==size||raw.sort!==(text?'RELEVANCE':sort)||(text!==''&&typeof raw.search?.mode!=='string')||!Number.isSafeInteger(raw.totalElements)||raw.totalElements<0||raw.totalPages!==Math.ceil(raw.totalElements/size)||!Array.isArray(raw.availableAmenities)||!raw.availableAmenities.every(v=>typeof v==='string'&&v.trim()&&v.length<=255)||new Set(raw.availableAmenities).size!==raw.availableAmenities.length)throw new ReadApiError('INVALID_RESPONSE');
     const hotels=parseOfferRows(raw.content,params);
     if(hotels.length!==Math.min(size,Math.max(0,raw.totalElements-pageNumber*size))||new Set(hotels.map(h=>h.id)).size!==hotels.length)throw new ReadApiError('INVALID_RESPONSE');
     const rows=readArray<{hotel:Hotel;reviews:ReviewFacts}>(raw.content,row=>{
       const r=row.reviews;return !!r&&r.hotelId===row.hotel.id&&Number.isSafeInteger(r.totalReviews)&&r.totalReviews>=0&&(r.totalReviews===0?r.averageRating===null:typeof r.averageRating==='number'&&Number.isFinite(r.averageRating)&&r.averageRating>=0&&r.averageRating<=10);
     });
-    return {...raw,availableAmenities:raw.availableAmenities as string[],content:hotels.map((hotel,index)=>({...hotel,reviews:rows[index].reviews}))};
+    if(text){
+      const ranks=readArray<{match?:{rank?:unknown}}>(raw.content,row=>Number.isSafeInteger(row.match?.rank)).map(row=>row.match!.rank as number);
+      if(ranks.some((rank,index)=>rank!==pageNumber*size+index+1))throw new ReadApiError('INVALID_RESPONSE');
+    }
+    return {page:raw.page,size:raw.size,sort:raw.sort,totalElements:raw.totalElements,totalPages:raw.totalPages,availableAmenities:raw.availableAmenities as string[],content:hotels.map((hotel,index)=>({...hotel,reviews:rows[index].reviews}))};
   },
 
   /**

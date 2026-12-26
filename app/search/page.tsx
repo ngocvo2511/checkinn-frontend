@@ -10,6 +10,8 @@ import { HotelSearchBar } from "@/components/HotelSearchBar";
 import { hotelApi, Hotel as ApiHotel } from "@/lib/api/hotels";
 import { amenityTitles, guestReviewFacts } from "@/lib/search/hotel-facts";
 import { parseSearchFilters, patchSearchFilters, parseSearchPaging, patchSearchPaging, type SearchPaging, type SearchFilterValues } from "@/lib/search/criteria";
+import { TEXT_SEARCH_ENABLED, TextSearchUnavailableError, parseTextQuery, patchTextQuery, searchOffersByText } from "@/lib/search/text-query";
+import { TextSearchBox } from "@/components/TextSearchBox";
 import { CustomerOnlyRoute } from "@/components/CustomerOnlyRoute";
 
 interface Hotel {
@@ -43,6 +45,7 @@ export default function SearchPage() {
   const [loading, setLoading] = useState(true);
   const [retry, setRetry] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [textIgnored, setTextIgnored] = useState(false);
   const [headerVisible, setHeaderVisible] = useState(true);
   const [lastScrollY, setLastScrollY] = useState(0);
 
@@ -58,6 +61,7 @@ export default function SearchPage() {
   const children = searchParams.get("children") || "0";
 
   const query = searchParams.toString();
+  const textQuery = parseTextQuery(new URLSearchParams(query));
   const pageOptions=useMemo(()=>parseSearchPaging(new URLSearchParams(query)),[query]);
   const filterValues = useMemo(() => parseSearchFilters(new URLSearchParams(query)),[query]);
   const {priceRange, amenities: selectedAmenities, starRatings: selectedStarRatings, guestRatings: selectedGuestRatings} = filterValues;
@@ -132,7 +136,9 @@ export default function SearchPage() {
       }
 
       // Handle city/location search - show list of hotels
-      if (!cityId && !provinceId && (!cityName || cityName === "Destination")) {
+      const hasDestination = Boolean(cityId || provinceId || (cityName && cityName !== "Destination"));
+      setTextIgnored(false);
+      if (!hasDestination && !textQuery) {
         setHotels([]);setTotalResults(0);setTotalPages(0);setAvailableAmenities([]);
         setLoading(false);
         return;
@@ -142,8 +148,8 @@ export default function SearchPage() {
       setError(null);
 
       try {
-        const pageResult = await hotelApi.searchHotelOfferPage({
-          cityName: cityId || provinceId ? undefined : cityName,
+        const {page: pageResult, textApplied} = await searchOffersByText(params => hotelApi.searchHotelOfferPage(params), {
+          cityName: cityId || provinceId || !hasDestination ? undefined : cityName,
           cityId: cityId || undefined, provinceId: provinceId || undefined,
           checkIn, checkOut, rooms: requestedRooms, adults: requestedAdults, children: requestedChildren,
           accommodationTypes: filterValues.accommodationTypes,
@@ -151,7 +157,7 @@ export default function SearchPage() {
             minPrice: priceRange[0],
           maxPrice: priceRange[1],
           ...pageOptions,starRatings:selectedStarRatings,guestRatings:selectedGuestRatings,amenities:selectedAmenities,
-        });
+        }, textQuery, hasDestination);
         const apiHotels=pageResult.content;
 
         // Prices and dated inventory belong to the same server-selected room offer.
@@ -201,11 +207,12 @@ export default function SearchPage() {
 
         if (!current) return;
         setHotels(transformedHotels);
+        setTextIgnored(!textApplied);
         setTotalResults(pageResult.totalElements);setTotalPages(pageResult.totalPages);setAvailableAmenities(pageResult.availableAmenities);
       } catch (err: unknown) {
         if (!current) return;
         console.error("Error fetching hotels:", err);
-        setError(selectedGuestRatings.length>0?"Không thể xác minh đánh giá và kết quả tìm kiếm. Vui lòng thử lại.":getErrorMessage(err, "Không thể tải danh sách khách sạn"));
+        setError(selectedGuestRatings.length>0&&!(err instanceof TextSearchUnavailableError)?"Không thể xác minh đánh giá và kết quả tìm kiếm. Vui lòng thử lại.":getErrorMessage(err, "Không thể tải danh sách khách sạn"));
       } finally {
         if (current) setLoading(false);
       }
@@ -227,6 +234,11 @@ export default function SearchPage() {
 
   const handleFilterChange = (filters: Partial<SearchFilterValues>) => {
     const next = patchSearchFilters(new URLSearchParams(searchParams.toString()), filters);
+    router.push(`/search?${next}`, {scroll:false});
+  };
+
+  const handleTextSearch = (text: string) => {
+    const next = patchTextQuery(new URLSearchParams(searchParams.toString()), text);
     router.push(`/search?${next}`, {scroll:false});
   };
 
@@ -293,6 +305,7 @@ export default function SearchPage() {
                     router.push(`/search?cityName=${encodeURIComponent(cityName)}&${queryString}`);
                   }
                 }
+                else if (textQuery) router.push(`/search?${queryString}`);
               }}
             />
           </div>
@@ -300,6 +313,7 @@ export default function SearchPage() {
 
         {/* Main Content */}
         <div className="mx-auto max-w-screen-xl px-4 md:px-8 lg:px-10 py-8">
+          {TEXT_SEARCH_ENABLED && <TextSearchBox key={textQuery} value={textQuery} onSearch={handleTextSearch} />}
           <div className="grid grid-cols-1 gap-8 md:grid-cols-[300px_1fr]">
             {/* Sidebar Filters */}
             <SearchFilters
@@ -316,13 +330,18 @@ export default function SearchPage() {
                 {!resultError && <p className="text-lg font-semibold text-[#2B3037]">
                   Tìm thấy {totalResults} khách sạn
                 </p>}
-                <select aria-label="Sắp xếp kết quả" value={pageOptions.sort} onChange={event=>handlePagingChange({sort:event.target.value})} className="rounded-lg border border-[#E4E6EB] bg-white px-4 py-2 text-sm text-[#2B3037] hover:border-[#0057FF]">
+                {textQuery ? <p className="text-sm text-[#2B3037]">Xếp theo: {textIgnored ? "Mặc định" : "Phù hợp nhất"}</p> : <select aria-label="Sắp xếp kết quả" value={pageOptions.sort} onChange={event=>handlePagingChange({sort:event.target.value})} className="rounded-lg border border-[#E4E6EB] bg-white px-4 py-2 text-sm text-[#2B3037] hover:border-[#0057FF]">
                   <option value="DEFAULT">Xếp theo: Mặc định</option>
                   <option value="PRICE_ASC">Giá: Thấp đến cao</option>
                   <option value="PRICE_DESC">Giá: Cao đến thấp</option>
                   <option value="RATING_DESC">Đánh giá: Cao nhất</option>
-                </select>
+                </select>}
               </div>}
+              {!loading && !resultError && textQuery && hotels.length > 0 && <p role="status" data-testid="text-search-note"
+                className={`mb-4 rounded-lg px-4 py-3 text-sm ${textIgnored ? "bg-amber-50 text-amber-900" : "bg-[#F5F7FA] text-[#5B6472]"}`}>
+                {textIgnored ? "Chưa áp dụng được mô tả của bạn. Đây là kết quả thông thường tại điểm đến đã chọn."
+                  : "Danh sách xếp theo mức phù hợp với mô tả. Hãy xem chi tiết khách sạn để kiểm tra trước khi đặt."}
+              </p>}
 
               {loading ? (
                 <div className="text-center py-12">

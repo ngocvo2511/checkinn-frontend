@@ -162,6 +162,11 @@ export function validBookingLink(v: unknown): v is BookingLink {
 }
 /** Same-site relative href for "Đặt phòng này" (the /booking page re-checks everything with booking-service). */
 export const bookingLinkHref = (link: BookingLink) => `/booking?${new URLSearchParams(BOOKING_LINK_PARAMS.map(k => [k, link.params[k]])).toString()}`;
+/** Wishes the current search is ordered by; shown in the guest's own words, never as a confirmed feature. */
+export const statedPreferences = (v: AgentConversation | null): string[] => {
+  const wishes = v?.criteria?.preferences;
+  return Array.isArray(wishes) ? wishes.filter((w): w is string => typeof w === 'string' && w.length <= 100).slice(0, 5) : [];
+};
 const textFields = ['hotelId','roomTypeId','name','cityName','priceScope','availabilityScope','checkIn','checkOut','checkedAt','checkInTime','timeZone','policyScope','retrievedAt'];
 const numberFields = ['starRating','referencePrice','referenceTotalPerNight','quantity','availableRooms','capacityAdults','capacityChildren','totalReviews','averageRating','freeCancellationHours','selectionOrdinal'];
 export function parseConversation(value: unknown): AgentConversation {

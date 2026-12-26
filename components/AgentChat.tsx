@@ -6,7 +6,7 @@ import { MessageCircle, Minus, Send, X } from 'lucide-react';
 import AgentItineraryCard, { OpenItinerary } from '@/components/AgentItineraryCard';
 import { useAuth } from '@/hooks/useAuth';
 import { AgentSession, ConversationMemory, READ_LABELS, SIGNED_OUT_MESSAGE, accountKey, agentViewNotice, forgetConversation } from '@/lib/agent-session';
-import { agentRequest, bookingLinkHref, type AgentBookingCard, type AgentCard, type AgentCommand, type AgentConversation, type AgentPendingWrite, type ReadType } from '@/lib/api/agent';
+import { agentRequest, bookingLinkHref, statedPreferences, type AgentBookingCard, type AgentCard, type AgentCommand, type AgentConversation, type AgentPendingWrite, type ReadType } from '@/lib/api/agent';
 
 const disclosures: Record<string,string> = {
   READ_ONLY_NO_BOOKING_OR_HOLD:'Thông tin chỉ để tham khảo; chưa giữ phòng hoặc đặt chỗ.',
@@ -141,6 +141,7 @@ function Chat({token,subject}:{token:string;subject:string}) {
     if(accepted && !session.snapshot().error && version===draftVersion.current) setDraft(current=>current===text ? '' : current);
   };
   const v=state.conversation;
+  const wishes=statedPreferences(v);
   const pending=v?.pendingConfirmation;
   const proposals=v?.pendingProposals ?? [];
   const read:Read=(readType,reference)=>void session.send({kind:'reads',readType,...(reference ? {reference} : {})} as AgentCommand);
@@ -204,6 +205,7 @@ function Chat({token,subject}:{token:string;subject:string}) {
             {!bookingsSuggested && <button type="button" disabled={!idle} onClick={()=>read('MY_BOOKINGS')} className="text-xs text-[#0057FF] underline disabled:opacity-40">{READ_LABELS.MY_BOOKINGS}</button>}
           </div>
           {v.itinerary && !['ITINERARY','SNAPSHOT'].includes(v.status) && <div><p className="mb-1 text-xs text-slate-600">Lịch trình đang soạn: {v.itinerary.plan.base.label || 'chưa đặt tên'}, {v.itinerary.plan.days.length} ngày</p><OpenItinerary draft={v.itinerary} userId={subject} active={idle}/></div>}
+          {wishes.length>0 && <p className="text-xs text-slate-600">Đang ưu tiên: {wishes.join(', ')}</p>}
           {v.pendingClarification && <p className="text-slate-600">Hãy trả lời câu hỏi làm rõ trong ô bên dưới.</p>}
           {v.selection?.type==='ROOM' && <p className="text-xs text-slate-600">Lựa chọn phòng chỉ có hiệu lực 30 giây từ lần tra cứu gốc, không tính lại khi chọn. Nếu hết hạn, hãy yêu cầu danh sách mới rồi chọn lại.</p>}
           {state.history.length===0 && <Suggestions disabled={state.busy || state.needsReload} send={text=>{draftVersion.current++;setDraft(text);void send(text);}}/>}
