@@ -6,7 +6,8 @@ import { MessageCircle, Minus, Send, X } from 'lucide-react';
 import AgentItineraryCard, { OpenItinerary } from '@/components/AgentItineraryCard';
 import { useAuth } from '@/hooks/useAuth';
 import { AgentSession, ConversationMemory, READ_LABELS, SIGNED_OUT_MESSAGE, accountKey, agentViewNotice, forgetConversation } from '@/lib/agent-session';
-import { agentRequest, bookingLinkHref, statedPreferences, type AgentBookingCard, type AgentCard, type AgentCommand, type AgentConversation, type AgentPendingWrite, type ReadType } from '@/lib/api/agent';
+import { articleHref } from '@/lib/api/help';
+import { agentRequest, bookingLinkHref, guidanceShown, statedPreferences, type AgentBookingCard, type AgentCard, type AgentCommand, type AgentConversation, type AgentPendingWrite, type AgentSource, type ReadType } from '@/lib/api/agent';
 
 const disclosures: Record<string,string> = {
   READ_ONLY_NO_BOOKING_OR_HOLD:'Thông tin chỉ để tham khảo; chưa giữ phòng hoặc đặt chỗ.',
@@ -99,9 +100,17 @@ function PendingWriteCard({pending,active,confirm}:{pending:AgentPendingWrite;ac
     </>}
   </div>;
 }
+function Sources({sources}:{sources:AgentSource[]}) {
+  return <ul aria-label="Nguồn" className="space-y-1 border-t border-[#DDDFE3] pt-2 text-xs text-slate-600">{sources.map((s,i)=><li key={i}>
+    {s.excerpt ? <details><summary className="cursor-pointer">Nguồn: {s.title}</summary><p className="mt-1 whitespace-pre-line break-words rounded bg-slate-50 p-2">{s.excerpt}</p></details> : <p>Nguồn: {s.title}</p>}
+    {/* A new tab keeps this conversation open next to the article. */}
+    {s.articleId && <Link href={articleHref(s.articleId)} target="_blank" className="text-[#0057FF] underline">Mở bài trợ giúp</Link>}
+  </li>)}</ul>;
+}
 function Answer({view,userId,active,select,read,confirm}:{view:AgentConversation;userId:string;active:boolean;select:(r:string)=>void;read:Read;confirm:(id:string)=>void}) {
   const notice=agentViewNotice(view);
   return <div className="mt-2 space-y-2">
+    {view.sources && <Sources sources={view.sources}/>}
     {view.outcome==='EMPTY' && view.errors.length===0 && <p>Không có kết quả phù hợp trong dữ liệu trả về.</p>}
     {view.results.map((card,i)=><ResultCard key={i} card={card} active={active} select={select} read={read} availability={canCheckAvailability(view)}/>)}
     {view.bookings.map(b=><BookingCardView key={b.reference} booking={b} active={active} read={read}/>)}
@@ -198,7 +207,7 @@ function Chat({token,subject}:{token:string;subject:string}) {
             <button type="button" disabled={state.busy || state.needsReload} className="mt-1 font-medium text-[#0057FF] disabled:opacity-40" onClick={()=>void session.send({kind:'confirmations',pending:proposal})}>{proposalAction(proposal.confirmationType)}</button>
             <p className="text-xs">{proposalHint(proposal.confirmationType)}</p>
           </div>)}
-          {policySuggested && <div className="rounded-lg bg-blue-50 p-2"><p>Trợ lý không đặt, hủy hay thanh toán theo tin nhắn. Bạn có thể xem chính sách hủy chung{bookingsSuggested ? ' hoặc mở Đơn của tôi để hủy bằng nút xác nhận' : ''}.</p><div className="mt-1 flex flex-wrap gap-3"><button type="button" disabled={!idle} onClick={()=>read('CANCELLATION_POLICY')} className="font-medium text-[#0057FF] disabled:opacity-40">{READ_LABELS.CANCELLATION_POLICY}</button>{bookingsSuggested && <button type="button" disabled={!idle} onClick={()=>read('MY_BOOKINGS')} className="font-medium text-[#0057FF] disabled:opacity-40">{READ_LABELS.MY_BOOKINGS}</button>}</div></div>}
+          {policySuggested && <div className="rounded-lg bg-blue-50 p-2">{!guidanceShown(v) && <p>Trợ lý không đặt, hủy hay thanh toán theo tin nhắn. Bạn có thể xem chính sách hủy chung{bookingsSuggested ? ' hoặc mở Đơn của tôi để hủy bằng nút xác nhận' : ''}.</p>}<div className="mt-1 flex flex-wrap gap-3"><button type="button" disabled={!idle} onClick={()=>read('CANCELLATION_POLICY')} className="font-medium text-[#0057FF] disabled:opacity-40">{READ_LABELS.CANCELLATION_POLICY}</button>{bookingsSuggested && <button type="button" disabled={!idle} onClick={()=>read('MY_BOOKINGS')} className="font-medium text-[#0057FF] disabled:opacity-40">{READ_LABELS.MY_BOOKINGS}</button>}</div></div>}
           {selectionReads.length>0 && <div><p className="text-xs text-slate-600">Với lựa chọn hiện tại:</p><ReadButtons types={selectionReads} active={idle} read={read}/></div>}
           <div className="flex flex-wrap gap-3">
             {!policySuggested && state.history.length>0 && <button type="button" disabled={!idle} onClick={()=>read('CANCELLATION_POLICY')} className="text-xs text-[#0057FF] underline disabled:opacity-40">Chính sách hủy</button>}

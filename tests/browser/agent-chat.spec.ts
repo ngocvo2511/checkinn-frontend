@@ -330,3 +330,21 @@ test('24 phase 9B (intercept): F5 shows the stored text history again, then the 
  const stored=await page.evaluate(()=>JSON.stringify({session:{...sessionStorage},local:{...localStorage},cookie:document.cookie}));
  for(const forbidden of ['Yêu cầu','Đà Nẵng','SĐT','chi tiết','Mình tìm thấy'])expect(stored).not.toContain(forbidden);
 });
+test('guidance replaces the refusal line and links to its article; sources are plain text',async({page})=>{
+ const reads=['CANCELLATION_POLICY','MY_BOOKINGS'],refusal='Trợ lý không đặt, hủy hay thanh toán theo tin nhắn.';let n=0;
+ const replies=[
+  {status:'UNSUPPORTED',message:'Hủy đặt phòng ở đâu?\nMở trang đơn.',suggestedReads:reads,sources:[{title:'Hủy đặt phòng ở đâu?',type:'HELP',articleId:'cach-huy-phong'}]},
+  {status:'UNSUPPORTED',message:'Mình chưa có hướng dẫn cho câu này.',suggestedReads:reads},
+  {status:'GROUNDED',message:'Khách sạn nhận thú cưng.',sources:[{title:'Chính sách',type:'POLICY',excerpt:'<b>Nhận</b> thú cưng.'}]},
+  {status:'GROUNDED',message:'Vẫn trả lời.',sources:[{title:'',type:'POLICY'}]}];
+ await setup(page,path=>({body:path.endsWith('/messages')?{...initial,revision:++n,...replies[n-1]}:initial}));await open(page);
+ await send(page,'hủy phòng thế nào');
+ await expect(page.getByText('Mở trang đơn.',{exact:false})).toBeVisible();
+ await expect(page.getByText(refusal,{exact:false})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Xem chính sách hủy chung',exact:true})).toBeEnabled();
+ await expect(page.getByRole('link',{name:'Mở bài trợ giúp'})).toHaveAttribute('href','/help-center#cach-huy-phong');
+ await send(page,'thanh toán hộ tôi');await expect(page.getByText(refusal,{exact:false})).toBeVisible();
+ await send(page,'có nhận thú cưng không');await page.getByText('Nguồn: Chính sách',{exact:true}).click();
+ await expect(page.getByText('<b>Nhận</b> thú cưng.',{exact:true})).toBeVisible();
+ await send(page,'câu nữa');await expect(page.getByText('Vẫn trả lời.',{exact:true})).toBeVisible();await expect(page.getByRole('list',{name:'Nguồn'})).toHaveCount(2);
+});
