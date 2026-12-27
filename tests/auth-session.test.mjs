@@ -22,3 +22,13 @@ test('storage migration retains legacy internal users, removes invalid sessions 
   storage.setItem('user',JSON.stringify({...fixture,provider:'google'}));assert.equal(readAuth(storage),null);
   clearAuth(storage);assert.equal(storage.getItem('token'),null);assert.equal(storage.getItem('user'),null);
 });
+test('a registration verified with a session counts as verified, a rejected code does not',async()=>{
+  const previous=globalThis.fetch; const {authApi}=await import('../lib/api/auth.ts');
+  const verify=async body=>{ globalThis.fetch=async()=>new Response(JSON.stringify(body),{status:200}); return authApi.verifyOtp('guest@example.invalid','000000','REGISTER'); };
+  try {
+    const session=await verify({...fixture,role:'CUSTOMER'});
+    assert.equal(session.verified,true);assert.equal(session.token,fixture.token);
+    assert.equal((await verify({verified:true,message:'ok'})).verified,true);
+    assert.equal((await verify({verified:false,message:'Sai mã'})).verified,false);
+  } finally { globalThis.fetch=previous; }
+});
