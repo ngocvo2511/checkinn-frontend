@@ -140,9 +140,9 @@ export const authApi = {
 
     if (!response.ok) throw await authError(response, 'Xác thực OTP thất bại');
 
-    const body = await response.json();
-    // A REGISTER verification that opens a session answers with the login body, which has no `verified` flag.
-    return { ...body, verified: body.verified === true || Boolean(body.token) };
+    // A finished registration answers with the login session, which has no `verified` field.
+    const result = await response.json();
+    return { ...result, verified: result.verified ?? Boolean(result.token) };
   },
 
   resendOtp: async (email: string): Promise<{ success: boolean; message: string }> => {

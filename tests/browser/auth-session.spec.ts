@@ -38,7 +38,7 @@ test('login from the home dialog rejects a wrong password and stores the token w
 });
 test('owner registration completes OTP verification and then signs in',async ({page}) => {
   const calls:{path:string,auth?:string}[]=[];
-  await mockGateway(page,calls,{'/api/auth/register-owner':()=>({json:{email:'guest@example.invalid',verificationRequired:true}}),'/api/auth/otp/verify':()=>({json:{verified:true,message:'ok',...sessionBody('synthetic-registered-token','OWNER')}}),'/api/auth/refresh':()=>({status:401,json:{}})});
+  await mockGateway(page,calls,{'/api/auth/register-owner':()=>({json:{email:'guest@example.invalid',verificationRequired:true}}),'/api/auth/otp/verify':()=>({json:{...sessionBody('synthetic-registered-token','OWNER')}}),'/api/auth/refresh':()=>({status:401,json:{}})});
   await page.goto('/?login=1');
   await page.getByRole('button',{name:'Bạn là chưa có tài khoản? Đăng ký ngay'}).click();
   await page.getByPlaceholder('Nhập họ và tên của bạn').fill('Synthetic Guest');
@@ -200,7 +200,7 @@ const fillSignup=async (page:import('@playwright/test').Page)=>{
 };
 test('OTP verification is sent with credentials so the refresh cookie is kept',async ({page}) => {
   const calls:{path:string,auth?:string}[]=[];
-  await mockGateway(page,calls,{'/api/auth/register':()=>({json:{email:'guest@example.invalid',verificationRequired:true}}),'/api/auth/otp/verify':()=>({json:{verified:true,message:'ok',...sessionBody('synthetic-registered-token')}}),'/api/auth/refresh':()=>({status:401,json:{}})});
+  await mockGateway(page,calls,{'/api/auth/register':()=>({json:{email:'guest@example.invalid',verificationRequired:true}}),'/api/auth/otp/verify':()=>({json:{...sessionBody('synthetic-registered-token')}}),'/api/auth/refresh':()=>({status:401,json:{}})});
   await page.addInitScript(() => {
     const original=window.fetch.bind(window);
     window.fetch=(input,init)=>{
