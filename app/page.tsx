@@ -1,6 +1,7 @@
 "use client";
 
 import { errorMessage } from '@/lib/error-message';
+import { isEmail, INVALID_EMAIL_MESSAGE } from '@/lib/auth/email';
 import { otpRateLimit, useOtpCooldown } from '@/lib/otp-rate-limit';
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
@@ -936,6 +937,11 @@ function SignupModal({ onClose, variant = 'user' }: { onClose: () => void; varia
   const handleSubmit = async () => {
     if (!fullName || !username || !email || !password || !confirmPassword) {
       setError("Vui lòng điền đầy đủ thông tin");
+      return;
+    }
+
+    if (!isEmail(email)) {
+      setError(INVALID_EMAIL_MESSAGE);
       return;
     }
 

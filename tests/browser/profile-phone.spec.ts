@@ -48,3 +48,16 @@ test('clearing the number sends an empty phone',async({page})=>{
  await save.click();
  await expect.poll(()=>sent.map(body=>body.phone)).toEqual(['']);
 });
+test('an invalid number is brought into view and focused',async({page})=>{
+ await page.setViewportSize({width:1280,height:500});
+ const {field,save}=await openProfile(page,'');
+ await field.fill('abc12');
+ await save.click();
+ await expect(field).toBeFocused();
+ const visible=(selector:string)=>page.locator(selector).evaluate(element=>{
+  const {left,top,height}=element.getBoundingClientRect();
+  return element.contains(document.elementFromPoint(left+5,top+height/2));
+ });
+ await expect.poll(()=>visible('#profile-phone')).toBe(true);
+ await expect.poll(()=>visible('#profile-phone-error')).toBe(true);
+});

@@ -2,7 +2,7 @@
 import { AUTH_CHANGED, clearSession, getAccessToken } from '@/lib/auth/token-store';
 import { stopSessionRefresh } from '@/lib/api/authed-fetch';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import DatePicker from 'react-datepicker';
@@ -41,6 +41,7 @@ export default function PersonalDataForm() {
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [phoneError, setPhoneError] = useState('');
+  const phoneInput = useRef<HTMLInputElement>(null);
   const [showGenderDropdown, setShowGenderDropdown] = useState(false);
   const [showCountryDropdown, setShowCountryDropdown] = useState(false);
   const [activeTab, setActiveTab] = useState<'account' | 'security'>('account');
@@ -153,6 +154,9 @@ export default function PersonalDataForm() {
     if (phone === null) {
       setSaveSuccess(false);
       setPhoneError('Số điện thoại không hợp lệ. Hãy nhập số như 0912 345 678 hoặc để trống.');
+      // The save button is below the field, and focus alone would leave the field under the sticky header.
+      phoneInput.current?.focus({ preventScroll: true });
+      phoneInput.current?.scrollIntoView({ block: 'center' });
       return;
     }
     setPhoneError('');
@@ -385,6 +389,7 @@ export default function PersonalDataForm() {
             <label htmlFor="profile-phone" className="text-lg font-medium text-[#454C58]">Số điện thoại</label>
             <div className={`flex items-center h-14 px-4 border rounded-xl bg-white ${phoneError ? 'border-red-400' : 'border-[#DDDFE3]'}`}>
               <input
+                ref={phoneInput}
                 id="profile-phone"
                 type="tel"
                 value={formData.phone}

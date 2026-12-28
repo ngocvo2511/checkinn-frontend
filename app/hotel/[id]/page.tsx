@@ -2,6 +2,7 @@
 import { getAccessToken } from '@/lib/auth/token-store';
 
 import { errorMessage } from '@/lib/error-message';
+import { isEmail, INVALID_EMAIL_MESSAGE } from '@/lib/auth/email';
 import { otpRateLimit, useOtpCooldown } from '@/lib/otp-rate-limit';
 
 import { useEffect, useMemo, useState } from "react";
@@ -1837,6 +1838,11 @@ function SignupModal({ onClose, onSwitchToLogin }: { onClose: () => void; onSwit
   const handleSubmit = async () => {
     if (!fullName || !username || !email || !password || !confirmPassword) {
       setError("Please fill in all fields");
+      return;
+    }
+
+    if (!isEmail(email)) {
+      setError(INVALID_EMAIL_MESSAGE);
       return;
     }
 
