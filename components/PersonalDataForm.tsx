@@ -12,6 +12,7 @@ import { loyaltyApi } from '@/lib/api/booking';
 import 'react-datepicker/dist/react-datepicker.css';
 import { bookingFetch } from '@/lib/api/request-error';
 import { pointsDisplay, POINTS_DEBT_EXPLANATION } from '@/lib/review-reward';
+import { toE164Phone } from '@/lib/booking/contact-phone';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080';
 const MIN_PASSWORD_LENGTH = 12;
@@ -39,6 +40,7 @@ export default function PersonalDataForm() {
   const [error, setError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [phoneError, setPhoneError] = useState('');
   const [showGenderDropdown, setShowGenderDropdown] = useState(false);
   const [showCountryDropdown, setShowCountryDropdown] = useState(false);
   const [activeTab, setActiveTab] = useState<'account' | 'security'>('account');
@@ -146,6 +148,15 @@ export default function PersonalDataForm() {
   };
 
   const handleSave = async () => {
+    const typedPhone = formData.phone.trim();
+    const phone = typedPhone ? toE164Phone(typedPhone) : '';
+    if (phone === null) {
+      setSaveSuccess(false);
+      setPhoneError('Số điện thoại không hợp lệ. Hãy nhập số như 0912 345 678 hoặc để trống.');
+      return;
+    }
+    setPhoneError('');
+
     try {
       setIsSaving(true);
       setSaveSuccess(false);
@@ -164,7 +175,7 @@ export default function PersonalDataForm() {
         },
         body: JSON.stringify({
           fullName: formData.fullName,
-          phone: formData.phone,
+          phone,
           birthday: formData.birthday,
           address: formData.address,
           gender: formData.gender,
@@ -177,6 +188,8 @@ export default function PersonalDataForm() {
         throw new Error(errorData.message || 'Không thể lưu thay đổi');
       }
 
+      setFormData((current) => ({ ...current, phone }));
+      setOriginalData({ ...formData, phone });
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
       setError('');
@@ -369,21 +382,20 @@ export default function PersonalDataForm() {
           </div>
 
           <div className="flex flex-col gap-2 w-[480px]">
-            <label className="text-lg font-medium text-[#454C58]">Số điện thoại</label>
-            <div className="flex items-center gap-2 h-14 px-4 border border-[#DDDFE3] rounded-xl bg-white">
-              <div className="flex items-center gap-2">
-                
-              </div>
-              <div className="flex items-center gap-2 flex-1">
-                <span className="text-base text-[#383E48]">(+84)</span>
-                <input
-                  type="tel"
-                  value={formData.phone}
-                  onChange={(e) => setFormData({...formData, phone: e.target.value})}
-                  className="flex-1 text-base text-[#383E48] outline-none"
-                />
-              </div>
+            <label htmlFor="profile-phone" className="text-lg font-medium text-[#454C58]">Số điện thoại</label>
+            <div className={`flex items-center h-14 px-4 border rounded-xl bg-white ${phoneError ? 'border-red-400' : 'border-[#DDDFE3]'}`}>
+              <input
+                id="profile-phone"
+                type="tel"
+                value={formData.phone}
+                onChange={(e) => { setFormData({...formData, phone: e.target.value}); setPhoneError(''); }}
+                placeholder="0912 345 678"
+                aria-invalid={!!phoneError}
+                aria-describedby={phoneError ? 'profile-phone-error' : undefined}
+                className="flex-1 text-base text-[#383E48] outline-none"
+              />
             </div>
+            {phoneError && <p id="profile-phone-error" role="alert" className="text-sm text-red-600">{phoneError}</p>}
           </div>
         </div>
 
@@ -511,7 +523,7 @@ export default function PersonalDataForm() {
               {/* Action Buttons */}
               <div className="flex items-center justify-end gap-6 mt-16 pt-6 border-t border-gray-200">
                 <button 
-                  onClick={() => setFormData(originalData)}
+                  onClick={() => { setFormData(originalData); setPhoneError(''); }}
                   disabled={isSaving}
                   className="flex items-center justify-center h-12 px-4 min-w-[154px] rounded-xl border border-[#2B3037] bg-white text-lg font-medium text-[#2B3037] hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                   Hủy bỏ
