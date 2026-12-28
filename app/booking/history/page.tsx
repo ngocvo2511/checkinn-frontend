@@ -17,6 +17,7 @@ import hotelApi from "@/lib/api/hotels";
 import { CustomerOnlyRoute } from "@/components/CustomerOnlyRoute";
 import StayInvitations from "@/components/community/StayInvitations";
 import { orderApi } from "@/lib/api/orders";
+import { bookingStatusLabel } from "@/lib/booking/status-label";
 import { mergeHistory } from "@/lib/orders/history";
 import { ORDER_STATE_TEXT, orderHrefFor } from "@/lib/orders/detail";
 import type { OrderSummary } from "@/types/order";
@@ -316,7 +317,7 @@ export default function BookingHistoryPage() {
                         <div className="flex-1 min-w-0 space-y-2">
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="px-3 py-1 rounded-full text-xs font-semibold bg-sky-100 text-sky-800">Khách sạn</span>
-                            <span className={`px-3 py-1 rounded-full text-xs font-semibold ${badge}`}>{booking.status}</span>
+                            <span className={`px-3 py-1 rounded-full text-xs font-semibold ${badge}`}>{bookingStatusLabel(booking.status)}</span>
                             <span className="text-xs text-[#6B7280]">Mã đơn: {booking.id}</span>
                           </div>
                           <div className="text-sm text-[#0F172A] font-semibold">{booking.hotelName}</div>

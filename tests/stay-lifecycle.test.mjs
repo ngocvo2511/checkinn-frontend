@@ -1,3 +1,4 @@
+import { bookingStatusLabel } from '../lib/booking/status-label.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hostActions, vietnamToday, canGuestCancel, canCancelAs, cancelErrorMessage, statusChangeErrorMessage, freeCancellationLabel, CANCEL_PAST_DEADLINE_MESSAGE } from '../lib/booking/stay-lifecycle.ts';
@@ -68,4 +69,11 @@ test('only the guest or an admin sees the cancel control', () => {
   assert.equal(canCancelAs({ userId: 'u2', role: 'ADMIN' }, { userId: 'u1' }), true);
   assert.equal(canCancelAs(null, { userId: 'u1' }), false);
   assert.equal(canCancelAs({ userId: 'u1', role: 'CUSTOMER' }, {}), false);
+});
+
+test('booking statuses have Vietnamese labels and an unknown one is not disguised', () => {
+  assert.equal(bookingStatusLabel('CHECKED_OUT'), 'Đã trả phòng');
+  for (const status of ['PENDING', 'PENDING_PAYMENT', 'CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT', 'CANCELLED', 'NO_SHOW'])
+    assert.doesNotMatch(bookingStatusLabel(status), /[A-Z]_|^[A-Z]+$/);
+  for (const status of ['ARCHIVED', 'constructor']) assert.equal(bookingStatusLabel(status), status);
 });

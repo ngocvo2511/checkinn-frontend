@@ -13,6 +13,7 @@ import PriceBreakdown from "@/components/booking/PriceBreakdown";
 import { canCancelAs } from "@/lib/booking/stay-lifecycle";
 import { formatStayDate } from "@/lib/search/stay-dates";
 import { isOrderBacked } from "@/lib/orders/history";
+import { bookingStatusLabel } from "@/lib/booking/status-label";
 import { canStartPayment, onsiteReservationMessage, paidReservationMessage } from "@/lib/booking/payment-state";
 
 const statusColor: Record<string, string> = {
@@ -116,7 +117,7 @@ export default function BookingDetailsPage() {
               {/* Status + Hotel */}
               <div className="rounded-2xl border border-[#E5E7EB] bg-white shadow-sm p-6">
                 <div className="flex items-center gap-2 flex-wrap mb-2">
-                  <span className={`px-3 py-1 rounded-full text-xs font-semibold ${badge}`}>{booking.status}</span>
+                  <span className={`px-3 py-1 rounded-full text-xs font-semibold ${badge}`}>{bookingStatusLabel(booking.status)}</span>
                   <span className="text-xs text-[#6B7280]">Tạo lúc: {formatDate(booking.createdAt)}</span>
                 </div>
                 <h2 className="text-lg font-semibold text-[#0F172A]">{booking.hotelName}</h2>

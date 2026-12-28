@@ -1,5 +1,6 @@
 'use client';
 
+import { bookingStatusLabel } from '@/lib/booking/status-label';
 import Link from 'next/link';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { MessageCircle, Minus, Send, X } from 'lucide-react';
@@ -21,8 +22,6 @@ const disclosures: Record<string,string> = {
   LIST_LIMITED_TO_10:'Hiển thị tối đa 10 đơn gần nhất; xem đầy đủ ở trang Lịch sử đặt phòng.',
   ORDER_BOOKINGS_NOT_SHOWN:'Đơn thuộc chuyến đi không hiển thị ở đây; xem trong trang chuyến đi.',
 };
-const bookingStatus: Record<string,string> = { PENDING:'Chờ xác nhận', PENDING_PAYMENT:'Chờ thanh toán', CONFIRMED:'Đã xác nhận',
-  CHECKED_IN:'Đã nhận phòng', CHECKED_OUT:'Đã trả phòng', CANCELLED:'Đã hủy', NO_SHOW:'Không đến' };
 const instant = (v: string) => new Intl.DateTimeFormat('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(v));
 const cancelOutcome: Record<string,string> = {
   CANCELLABLE_NO_CHARGE:'Đơn chưa thanh toán: hủy không mất phí, không phát sinh hoàn tiền.',
@@ -75,7 +74,7 @@ function BookingCardView({booking,active,read}:{booking:AgentBookingCard;active:
     {booking.roomName && <p>{booking.roomName}{booking.rooms != null ? ` · ${booking.rooms} phòng` : ''}</p>}
     {booking.checkIn && booking.checkOut && <p>Ngày lưu trú: {civilDay(booking.checkIn)} → {civilDay(booking.checkOut)}</p>}
     {booking.adults != null && <p>{booking.adults} người lớn{booking.children ? `, ${booking.children} trẻ em` : ''}</p>}
-    <p>Trạng thái: {bookingStatus[booking.status] ?? booking.status}</p>
+    <p>Trạng thái: {bookingStatusLabel(booking.status)}</p>
     {booking.totalAmount != null && <p>Tổng tiền: {money(booking.totalAmount)}</p>}
     {booking.paymentState && <p>{booking.paymentState==='PAID' ? `Đã thanh toán${booking.paidAmount != null ? ` ${money(booking.paidAmount)}` : ''}` : 'Chưa thanh toán'}</p>}
     <div className="mt-2 flex flex-wrap gap-2">
