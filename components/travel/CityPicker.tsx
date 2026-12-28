@@ -1,8 +1,16 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { cityApi, type City } from '@/lib/api/cities';
+import { matchCities } from '@/lib/travel/city-match';
 import { inputClass } from './TravelShell';
+
+let catalog: Promise<City[]> | null = null;
+
+function loadCatalog(): Promise<City[]> {
+  catalog ??= cityApi.getAllLocations().catch(error => { catalog = null; throw error; });
+  return catalog;
+}
 
 export interface PickedCity {
   id: string;
@@ -18,9 +26,8 @@ export default function CityPicker({ label, value, onChange, disabled = false }:
 }) {
   const id = useId();
   const [text, setText] = useState(value?.name ?? '');
-  const [options, setOptions] = useState<City[]>([]);
+  const [locations, setLocations] = useState<City[]>([]);
   const [open, setOpen] = useState(false);
-  const request = useRef(0);
   const [shownValue, setShownValue] = useState(value);
   const [clearedByTyping, setClearedByTyping] = useState(false);
   if (shownValue !== value) {
@@ -32,17 +39,11 @@ export default function CityPicker({ label, value, onChange, disabled = false }:
 
   const term = text.trim();
   const searching = open && term.length >= 2 && term !== value?.name;
-  const visible = searching ? options : [];
+  const visible = searching ? matchCities(locations, term) : [];
 
+  // `term` is a dependency so that the next keystroke retries a failed load.
   useEffect(() => {
-    if (!searching) return;
-    const current = ++request.current;
-    const timer = setTimeout(() => {
-      cityApi.searchLocations(term)
-        .then(found => { if (current === request.current) setOptions(found.slice(0, 8)); })
-        .catch(() => { if (current === request.current) setOptions([]); });
-    }, 250);
-    return () => clearTimeout(timer);
+    if (searching) loadCatalog().then(setLocations).catch(() => {});
   }, [term, searching]);
 
   return (
@@ -60,7 +61,7 @@ export default function CityPicker({ label, value, onChange, disabled = false }:
                 onMouseDown={event => event.preventDefault()}
                 onClick={() => { onChange({ id: city.id, name: city.name }); setText(city.name); setOpen(false); }}>
                 {city.name}
-                {city.parentName && <span className="ml-1 text-xs text-[#656F81]">· {city.parentName}</span>}
+                {city.parentName && city.parentName !== city.name && <span className="ml-1 text-xs text-[#656F81]">· {city.parentName}</span>}
               </button>
             </li>
           ))}
