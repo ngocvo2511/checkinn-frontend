@@ -93,7 +93,10 @@ export function DateRangePicker({
         </div>
 
         {showCheckInPicker && (
-          <div className="absolute top-full left-0 z-50 mt-2 rounded-lg border border-[#E4E6EB] bg-white shadow-lg">
+          <div
+            className="absolute top-full left-0 z-50 mt-2 rounded-lg border border-[#E4E6EB] bg-white shadow-lg"
+            onClick={event => event.stopPropagation()}
+          >
             <DatePicker
               selected={checkInDate}
               onChange={(date: Date | null) => {
@@ -148,7 +151,10 @@ export function DateRangePicker({
         </div>
 
         {showCheckOutPicker && checkInDate && (
-          <div className="absolute top-full left-0 z-50 mt-2 rounded-lg border border-[#E4E6EB] bg-white shadow-lg">
+          <div
+            className="absolute top-full left-0 z-50 mt-2 rounded-lg border border-[#E4E6EB] bg-white shadow-lg"
+            onClick={event => event.stopPropagation()}
+          >
             <DatePicker
               selected={checkOutDate}
               onChange={(date: Date | null) => {
