@@ -143,3 +143,29 @@ test('owner ignores a delayed response for a superseded range',async({page})=>{
  await expect(page.getByText('Current range hotel').first()).toBeVisible();
  await expect(page.getByText('Từ 2026-11-09 đến 2026-11-09',{exact:true})).toBeVisible();
 });
+
+const coverageCases=[
+ {name:'incomplete',coverage:{complete:false,unresolvedBookings:9,unresolvedHotels:2},incomplete:true},
+ {name:'complete',coverage:{complete:true,unresolvedBookings:0,unresolvedHotels:0},incomplete:false},
+ {name:'response without coverage',coverage:undefined,incomplete:undefined},
+];
+for(const {name,coverage,incomplete} of coverageCases)test(`admin report coverage: ${name}`,async({page})=>{
+ await mock(page,true);
+ await page.route('**/api/reports/admin/summary*',route=>route.fulfill({headers:cors,json:{totalRevenue:50000,totalCommission:11500,commissionRate:0.23,totalBookings:1,systemCancellationRate:0,topHotels:[],regionalBreakdown:[],coverage}}));
+ await page.route('**/api/reports/admin/verticals*',route=>route.fulfill({headers:cors,json:{from:'2026-11-01',to:'2026-11-30',commissionRate:0.23,verticals:[
+  {vertical:'HOTEL',unavailable:false,revenue:50000,commission:11500,netRevenue:38500,incomplete},
+  {vertical:'BUS',unavailable:true,revenue:null,commission:null,netRevenue:null},
+ ]}}));
+ await page.goto('/admin/reports');
+ const hotelLine=page.locator('[data-vertical="HOTEL"]');
+ await expect(hotelLine.getByText('50.000 ₫',{exact:true})).toBeVisible();
+ await expect(page.locator('[data-vertical="BUS"]').getByText('Tạm thời không khả dụng',{exact:true})).toBeVisible();
+ const notice=page.getByText(/dữ liệu giao dịch chưa được đối soát/);
+ if(incomplete){
+  await expect(notice).toHaveText('Chưa gồm 9 đơn thuộc 2 khách sạn vì dữ liệu giao dịch chưa được đối soát.');
+  await expect(hotelLine.getByText('Chưa đầy đủ',{exact:true})).toBeVisible();
+ }else{
+  await expect(notice).toHaveCount(0);
+  await expect(page.getByText('Chưa đầy đủ',{exact:true})).toHaveCount(0);
+ }
+});
