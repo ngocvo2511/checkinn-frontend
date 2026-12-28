@@ -110,6 +110,12 @@ export interface CustomerAnalytics {
   totalHotelOwners?: number;
 }
 
+export interface ReportCoverage {
+  complete: boolean;
+  unresolvedBookings: number;
+  unresolvedHotels: number;
+}
+
 export interface AdminSummaryResponse {
   totalRevenue: number;
   totalCommission: number;
@@ -121,12 +127,14 @@ export interface AdminSummaryResponse {
   monthlyGrowth?: GrowthMetrics;
   yearlyGrowth?: GrowthMetrics;
   customerAnalytics?: CustomerAnalytics;
+  coverage?: ReportCoverage | null;
 }
 
 export interface AdminRevenueResponse {
   totalRevenue: number;
   data: RevenuePoint[];
   hotelBreakdown?: HotelRevenueSeries[];
+  coverage?: ReportCoverage | null;
 }
 
 export type OperatorVertical = "BUS" | "TOUR";
@@ -169,6 +177,7 @@ export interface VerticalRevenueItem {
   revenue: number | null;
   commission: number | null;
   netRevenue: number | null;
+  incomplete?: boolean;
 }
 
 export interface VerticalsSummaryResponse {
