@@ -8,7 +8,7 @@ export default function HelpCenter() {
     <div className="min-h-screen bg-[#F9F9F9]">
       <Header />
       
-      <div className="flex gap-4 px-6 py-8 max-w-[1440px] mx-auto">
+      <div className="flex flex-col md:flex-row gap-4 px-6 py-8 max-w-[1440px] mx-auto">
         <Sidebar activeItem="Support" />
         
         <main className="flex-1 bg-white rounded-2xl p-6">

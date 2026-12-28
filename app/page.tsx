@@ -343,7 +343,7 @@ function Hero() {
         </div>
 
         <div className="relative w-full max-w-6xl md:mx-auto mt-15 z-20">
-          <div className="absolute -top-8 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-[32px] bg-black/30 backdrop-blur-[21.8px] px-4 py-2 text-[13px] font-medium text-white shadow-xl">
+          <div className="absolute -top-8 left-0 z-40 flex max-md:max-w-full max-md:overflow-x-auto md:left-1/2 md:-translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-[32px] bg-black/30 backdrop-blur-[21.8px] px-4 py-2 text-[13px] font-medium text-white shadow-xl">
             {[
               { label: "Hotel", active: true, iconPath: "M6 19h12v2H6v-2Zm10-8H8v6h8v-6Zm2-8H6v2h12V3ZM4 1h16c1.1 0 2 .9 2 2v18c0 1.1-.9 2-2 2H4c-1.11 0-2-.9-2-2V3c0-1.1.89-2 2-2Z" },
               { label: "House", iconPath: "M3 10.5 12 3l9 7.5V20c0 .55-.45 1-1 1h-5v-5H9v5H4c-.55 0-1-.45-1-1v-9.5Zm8-4.69-6 5V19h2v-5h6v5h2v-8.19l-6-5Z" },

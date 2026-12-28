@@ -65,7 +65,7 @@ export function DateRangePicker({
       {/* Check In */}
       <div
         ref={checkInRef}
-        className="relative flex min-h-[72px] min-w-[180px] flex-1 items-center gap-3 px-3 py-3 md:px-5 md:py-4 border-r md:border-r md:border-[#E4E6EB] group cursor-pointer hover:bg-[#F7FAFF] transition-colors"
+        className="relative flex min-h-[72px] min-w-0 md:min-w-[180px] flex-1 items-center gap-3 px-3 py-3 md:px-5 md:py-4 border-r md:border-r md:border-[#E4E6EB] group cursor-pointer hover:bg-[#F7FAFF] transition-colors"
         onClick={() => {
           setShowCheckInPicker(!showCheckInPicker);
           setShowCheckOutPicker(false);
@@ -121,7 +121,7 @@ export function DateRangePicker({
       {/* Check Out */}
       <div
         ref={checkOutRef}
-        className="relative flex min-h-[72px] min-w-[180px] flex-1 items-center gap-3 px-3 py-3 md:px-5 md:py-4 md:border-r md:border-r-[#E4E6EB] group cursor-pointer hover:bg-[#F7FAFF] transition-colors"
+        className="relative flex min-h-[72px] min-w-0 md:min-w-[180px] flex-1 items-center gap-3 px-3 py-3 md:px-5 md:py-4 md:border-r md:border-r-[#E4E6EB] group cursor-pointer hover:bg-[#F7FAFF] transition-colors"
         onClick={() => {
           setShowCheckOutPicker(!showCheckOutPicker);
           setShowCheckInPicker(false);
@@ -152,7 +152,7 @@ export function DateRangePicker({
 
         {showCheckOutPicker && checkInDate && (
           <div
-            className="absolute top-full left-0 z-50 mt-2 rounded-lg border border-[#E4E6EB] bg-white shadow-lg"
+            className="absolute top-full right-0 md:right-auto md:left-0 z-50 mt-2 rounded-lg border border-[#E4E6EB] bg-white shadow-lg"
             onClick={event => event.stopPropagation()}
           >
             <DatePicker

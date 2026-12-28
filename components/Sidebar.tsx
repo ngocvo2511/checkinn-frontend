@@ -14,7 +14,7 @@ export default function Sidebar({ activeItem = 'Support' }: SidebarProps) {
   ];
 
   return (
-    <aside className="w-[296px] bg-white rounded-2xl p-6 flex flex-col gap-4 h-fit">
+    <aside className="w-full md:w-[296px] bg-white rounded-2xl p-6 flex flex-col gap-4 h-fit">
       <div className="flex items-center gap-[18px] pb-4">
         <div className="w-14 h-14 rounded-full bg-gray-300" style={{ backgroundImage: 'url(https://api.builder.io/api/v1/image/assets/TEMP/f55b53fee651ff9733d528589582445022ab24de?width=112)', backgroundSize: 'cover', backgroundPosition: 'center' }}></div>
         <div className="flex flex-col gap-1">
