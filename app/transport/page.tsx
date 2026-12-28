@@ -5,12 +5,12 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowRight, Bus, Search } from 'lucide-react';
 import { transportApi } from '@/lib/api/transport';
+import { fromToday, isPastDay } from '@/lib/booking/bookable-date';
+import { vietnamToday } from '@/lib/booking/stay-lifecycle';
 import { formatVnd } from '@/lib/api/travel-request';
 import type { BusDeparture, Page } from '@/types/travel';
 import CityPicker, { type PickedCity } from '@/components/travel/CityPicker';
 import TravelShell, { ErrorNote, StateMessage, card, errorText, formatTime, inputClass, primaryButton, secondaryButton } from '@/components/travel/TravelShell';
-
-const todayInVietnam = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
 
 function picked(id: string | null, name: string | null): PickedCity | null {
   return id && name ? { id, name } : null;
@@ -21,9 +21,9 @@ function TransportSearch() {
   const params = useSearchParams();
   const [origin, setOrigin] = useState(picked(params.get('from'), params.get('fromName')));
   const [destination, setDestination] = useState(picked(params.get('to'), params.get('toName')));
-  const [date, setDate] = useState(params.get('date') ?? todayInVietnam());
+  const [date, setDate] = useState(fromToday(params.get('date')));
   const page = Math.max(0, Number(params.get('page') ?? 0) || 0);
-  const from = params.get('from'), to = params.get('to'), day = params.get('date');
+  const from = params.get('from'), to = params.get('to'), day = params.get('date') ? fromToday(params.get('date')) : null;
   const requestKey = from && to && day ? `${from}|${to}|${day}|${page}` : null;
   const [loaded, setLoaded] = useState<{ key: string; result: Page<BusDeparture> | null; error: string | null } | null>(null);
   const loading = requestKey !== null && loaded?.key !== requestKey;
@@ -38,7 +38,7 @@ function TransportSearch() {
   }, [requestKey, from, to, day, page]);
 
   function go(nextPage = 0) {
-    if (!origin || !destination || !date) return;
+    if (!origin || !destination || !date || isPastDay(date)) return;
     const search = new URLSearchParams({ from: origin.id, fromName: origin.name, to: destination.id, toName: destination.name, date });
     if (nextPage) search.set('page', String(nextPage));
     router.push(`/transport?${search}`);
@@ -58,7 +58,7 @@ function TransportSearch() {
         <CityPicker label="Điểm đến" value={destination} onChange={setDestination} />
         <div>
           <label htmlFor="transport-date" className="mb-1 block text-sm font-medium text-[#383E48]">Ngày đi</label>
-          <input id="transport-date" type="date" min={todayInVietnam()} value={date} onChange={e => setDate(e.target.value)} className={inputClass} />
+          <input id="transport-date" type="date" min={vietnamToday()} value={date} onChange={e => setDate(e.target.value)} className={inputClass} />
         </div>
         <button type="submit" className={`${primaryButton} h-[38px]`} disabled={!origin || !destination || !date || origin.id === destination.id}>
           <Search className="h-4 w-4" />Tìm chuyến

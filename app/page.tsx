@@ -6,6 +6,9 @@ import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { safeNext } from "@/lib/community/login";
 import { authApi } from "@/lib/api/auth";
+import { PAST_DATE_MESSAGE } from "@/lib/booking/bookable-date";
+import { vietnamToday } from "@/lib/booking/stay-lifecycle";
+import { parseStayDate } from "@/lib/search/stay-dates";
 import { LocationSearch } from "@/components/LocationSearch";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { RoomGuestPicker } from "@/components/RoomGuestPicker";
@@ -291,6 +294,11 @@ function Hero() {
     }
     if (!checkInDate || !checkOutDate) {
       alert("Vui lòng chọn ngày nhận và trả phòng");
+      return;
+    }
+    // The page can stay open past midnight.
+    if (checkInDate < parseStayDate(vietnamToday())!) {
+      alert(PAST_DATE_MESSAGE);
       return;
     }
 

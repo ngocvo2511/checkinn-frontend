@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Compass, Search } from 'lucide-react';
 import { tourApi } from '@/lib/api/tours';
+import { fromToday, isPastDay } from '@/lib/booking/bookable-date';
+import { vietnamToday } from '@/lib/booking/stay-lifecycle';
 import { formatVnd } from '@/lib/api/travel-request';
 import type { Page, TourSummary } from '@/types/travel';
 import CityPicker, { type PickedCity } from '@/components/travel/CityPicker';
@@ -15,10 +17,12 @@ function TourSearch() {
   const params = useSearchParams();
   const cityId = params.get('city'), cityName = params.get('cityName');
   const [city, setCity] = useState<PickedCity | null>(cityId && cityName ? { id: cityId, name: cityName } : null);
-  const [from, setFrom] = useState(params.get('from') ?? '');
-  const [to, setTo] = useState(params.get('to') ?? '');
+  const today = vietnamToday();
+  const qFrom = params.get('from') ? fromToday(params.get('from')) : undefined;
+  const qTo = isPastDay(params.get('to')) ? undefined : params.get('to') ?? undefined;
+  const [from, setFrom] = useState(qFrom ?? '');
+  const [to, setTo] = useState(qTo ?? '');
   const page = Math.max(0, Number(params.get('page') ?? 0) || 0);
-  const qFrom = params.get('from') ?? undefined, qTo = params.get('to') ?? undefined;
   const requestKey = cityId ? `${cityId}|${qFrom ?? ''}|${qTo ?? ''}|${page}` : null;
   const [loaded, setLoaded] = useState<{ key: string; result: Page<TourSummary> | null; error: string | null } | null>(null);
   const loading = requestKey !== null && loaded?.key !== requestKey;
@@ -33,7 +37,7 @@ function TourSearch() {
   }, [requestKey, cityId, qFrom, qTo, page]);
 
   function go(nextPage = 0) {
-    if (!city) return;
+    if (!city || isPastDay(from) || isPastDay(to)) return;
     const search = new URLSearchParams({ city: city.id, cityName: city.name });
     if (from) search.set('from', from);
     if (to) search.set('to', to);
@@ -52,11 +56,11 @@ function TourSearch() {
         <CityPicker label="Điểm đến" value={city} onChange={setCity} />
         <div>
           <label htmlFor="tour-from" className="mb-1 block text-sm font-medium text-[#383E48]">Từ ngày</label>
-          <input id="tour-from" type="date" value={from} onChange={e => setFrom(e.target.value)} className={inputClass} />
+          <input id="tour-from" type="date" min={today} value={from} onChange={e => setFrom(e.target.value)} className={inputClass} />
         </div>
         <div>
           <label htmlFor="tour-to" className="mb-1 block text-sm font-medium text-[#383E48]">Đến ngày</label>
-          <input id="tour-to" type="date" value={to} min={from || undefined} onChange={e => setTo(e.target.value)} className={inputClass} />
+          <input id="tour-to" type="date" value={to} min={from || today} onChange={e => setTo(e.target.value)} className={inputClass} />
         </div>
         <button type="submit" className={`${primaryButton} h-[38px]`} disabled={!city}><Search className="h-4 w-4" />Tìm tour</button>
       </form>

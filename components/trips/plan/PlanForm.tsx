@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { X } from 'lucide-react';
 import PlacePicker, { type PickedPlace } from '@/components/community/PlacePicker';
 import { card, inputClass, primaryButton } from '@/components/travel/TravelShell';
+import { PAST_DATE_MESSAGE, isPastDay } from '@/lib/booking/bookable-date';
+import { vietnamToday } from '@/lib/booking/stay-lifecycle';
 import { datesBetween } from '@/lib/trips/flow';
 import { MAX_MUST_VISIT, MAX_PLAN_DAYS, PACE_LABELS, THEME_LABELS } from '@/lib/trips/itinerary';
 import { PACES, THEMES, type ItineraryBase, type Pace, type PlanRequest, type Theme } from '@/types/itinerary';
@@ -31,7 +33,8 @@ export default function PlanForm({ initial, initialMustVisit, busy, onSubmit }: 
   const days = ordered ? datesBetween(startDate, endDate).length : 0;
   const tooLong = days > MAX_PLAN_DAYS;
   const badHours = dayStart !== '' && dayEnd !== '' && dayEnd <= dayStart;
-  const valid = base !== null && days > 0 && !tooLong && dayStart !== '' && dayEnd !== '' && !badHours;
+  const past = isPastDay(startDate);
+  const valid = base !== null && days > 0 && !tooLong && !past && dayStart !== '' && dayEnd !== '' && !badHours;
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -56,12 +59,12 @@ export default function PlanForm({ initial, initialMustVisit, busy, onSubmit }: 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="plan-start" className="mb-1 block text-sm font-medium">Ngày đi</label>
-          <input id="plan-start" type="date" className={inputClass} value={startDate}
+          <input id="plan-start" type="date" className={inputClass} min={vietnamToday()} value={startDate}
             onChange={e => { setStartDate(e.target.value); if (!endDate || endDate < e.target.value) setEndDate(e.target.value); }} />
         </div>
         <div>
           <label htmlFor="plan-end" className="mb-1 block text-sm font-medium">Ngày về</label>
-          <input id="plan-end" type="date" className={inputClass} min={startDate || undefined} value={endDate} onChange={e => setEndDate(e.target.value)} />
+          <input id="plan-end" type="date" className={inputClass} min={startDate || vietnamToday()} value={endDate} onChange={e => setEndDate(e.target.value)} />
         </div>
         <div>
           <label htmlFor="plan-day-start" className="mb-1 block text-sm font-medium">Bắt đầu mỗi ngày</label>
@@ -80,6 +83,7 @@ export default function PlanForm({ initial, initialMustVisit, busy, onSubmit }: 
           <input id="plan-last-end" type="time" className={inputClass} value={lastDayEnd} onChange={e => setLastDayEnd(e.target.value)} />
         </div>
       </div>
+      {past && <p role="alert" className="text-sm text-[#B42318]">{PAST_DATE_MESSAGE}</p>}
       {tooLong && <p role="alert" className="text-sm text-[#B42318]">Lịch trình gợi ý chỉ hỗ trợ tối đa {MAX_PLAN_DAYS} ngày.</p>}
       {badHours && <p role="alert" className="text-sm text-[#B42318]">Giờ kết thúc phải sau giờ bắt đầu.</p>}
       <div>
