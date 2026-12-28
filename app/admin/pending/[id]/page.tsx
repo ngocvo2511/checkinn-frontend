@@ -60,6 +60,7 @@ export default function AdminPendingHotelDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [rejectNote, setRejectNote] = useState('');
+  const [noteError, setNoteError] = useState('');
   const [previewDoc, setPreviewDoc] = useState<{ url: string; title: string } | null>(null);
 
   useEffect(() => {
@@ -109,14 +110,20 @@ export default function AdminPendingHotelDetailPage() {
 
     try {
       setActionLoading(true);
+      setNoteError('');
       await hotelApi.rejectHotel(hotelId, hotel!.revision, note);
       alert('Khách sạn đã bị từ chối.');
       router.push('/admin/pending');
     } catch (err) {
       console.error('Failed to reject hotel:', err);
-      setReviewError(err instanceof ApiRequestError && err.status === 409
-        ? 'Thông tin đã thay đổi, tải lại trước khi từ chối.'
-        : 'Có lỗi xảy ra khi từ chối khách sạn. Vui lòng thử lại.');
+      // A refused input must not set reviewError, which locks both decisions until reload.
+      if (err instanceof ApiRequestError && err.status === 400) {
+        setNoteError(err.message);
+      } else {
+        setReviewError(err instanceof ApiRequestError && err.status === 409
+          ? 'Thông tin đã thay đổi, tải lại trước khi từ chối.'
+          : 'Có lỗi xảy ra khi từ chối khách sạn. Vui lòng thử lại.');
+      }
     } finally {
       setActionLoading(false);
     }
@@ -526,14 +533,19 @@ export default function AdminPendingHotelDetailPage() {
 
                 <div className="space-y-3 pt-6 border-t">
                   <div className="space-y-2">
-                    <label className="text-base font-semibold text-[#1F2226]">Lý do từ chối (bắt buộc khi từ chối)</label>
+                    <label htmlFor="reject-note" className="text-base font-semibold text-[#1F2226]">Lý do từ chối (bắt buộc khi từ chối)</label>
                     <textarea
+                      id="reject-note"
                       value={rejectNote}
-                      onChange={(e) => setRejectNote(e.target.value)}
+                      onChange={(e) => { setRejectNote(e.target.value); setNoteError(''); }}
+                      maxLength={1000}
+                      aria-invalid={!!noteError}
+                      aria-describedby={noteError ? 'reject-note-error' : undefined}
                       rows={3}
                       className="w-full rounded-xl border border-[#E8E9F1] px-4 py-3 text-base text-[#1F2226] placeholder:text-[#A3A8B4] focus:border-[#0057FF] focus:outline-none"
                       placeholder="Mô tả ngắn gọn lý do không duyệt"
                     />
+                    {noteError && <p id="reject-note-error" role="alert" className="text-sm text-red-600">{noteError}</p>}
                   </div>
 
                     <div className="flex flex-wrap gap-3">
