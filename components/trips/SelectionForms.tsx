@@ -5,6 +5,8 @@ import hotelApi, { type Hotel, type RoomType } from '@/lib/api/hotels';
 import { transportApi } from '@/lib/api/transport';
 import { tourApi } from '@/lib/api/tours';
 import { formatVnd } from '@/lib/api/travel-request';
+import { PAST_DATE_MESSAGE, fromToday, isPastDay } from '@/lib/booking/bookable-date';
+import { vietnamToday } from '@/lib/booking/stay-lifecycle';
 import { addDays } from '@/lib/trips/flow';
 import type { BusDeparture, PublicTour, SeatMap, TourSummary } from '@/types/travel';
 import type { BusDepartureSelection, HotelStaySelection, TourDepartureSelection } from '@/types/trip';
@@ -36,8 +38,8 @@ export function HotelSelectionForm({ defaultDate, onSubmit, busy, submitLabel, i
   const [picked, setPicked] = useState<PickedHotel | null>(null);
   const [hotel, setHotel] = useState<Hotel | null>(null);
   const [roomTypeId, setRoomTypeId] = useState('');
-  const [checkIn, setCheckIn] = useState(initial?.checkInDate ?? defaultDate);
-  const [checkOut, setCheckOut] = useState(initial?.checkOutDate ?? addDays(defaultDate, 1));
+  const [checkIn, setCheckIn] = useState(fromToday(initial?.checkInDate ?? defaultDate));
+  const [checkOut, setCheckOut] = useState(initial && initial.checkOutDate > checkIn ? initial.checkOutDate : addDays(checkIn, 1));
   const [quantity, setQuantity] = useState(initial?.quantity ?? 1);
   const [adults, setAdults] = useState(initial?.adults ?? 2);
   const [children, setChildren] = useState(initial?.children ?? 0);
@@ -54,7 +56,7 @@ export function HotelSelectionForm({ defaultDate, onSubmit, busy, submitLabel, i
 
   const rooms: RoomType[] = (hotel?.roomTypes ?? []).filter(room => room.isActive !== false);
   const nights = checkOut > checkIn ? Math.round((Date.parse(checkOut) - Date.parse(checkIn)) / 86_400_000) : 0;
-  const valid = !!hotel && !!roomTypeId && nights >= 1 && nights <= 30;
+  const valid = !!hotel && !!roomTypeId && nights >= 1 && nights <= 30 && !isPastDay(checkIn);
 
   return (
     <div className="space-y-3">
@@ -74,7 +76,7 @@ export function HotelSelectionForm({ defaultDate, onSubmit, busy, submitLabel, i
       )}
       <div className="grid gap-3 sm:grid-cols-2">
         <div><label htmlFor="stay-in" className={label}>Nhận phòng</label>
-          <input id="stay-in" type="date" className={inputClass} value={checkIn} onChange={e => setCheckIn(e.target.value)} /></div>
+          <input id="stay-in" type="date" className={inputClass} min={vietnamToday()} value={checkIn} onChange={e => setCheckIn(e.target.value)} /></div>
         <div><label htmlFor="stay-out" className={label}>Trả phòng</label>
           <input id="stay-out" type="date" className={inputClass} min={checkIn} value={checkOut} onChange={e => setCheckOut(e.target.value)} /></div>
       </div>
@@ -83,6 +85,7 @@ export function HotelSelectionForm({ defaultDate, onSubmit, busy, submitLabel, i
         <NumberField id="stay-adults" text="Người lớn" value={adults} min={1} max={40} onChange={setAdults} />
         <NumberField id="stay-children" text="Trẻ em" value={children} min={0} max={40} onChange={setChildren} />
       </div>
+      {isPastDay(checkIn) && <p role="alert" className="text-sm text-[#B42318]">{PAST_DATE_MESSAGE}</p>}
       {nights > 30 && <p role="alert" className="text-sm text-[#B42318]">Tối đa 30 đêm cho mỗi lần lưu trú.</p>}
       <p className="text-xs text-[#656F81]">Giá và tình trạng phòng được kiểm tra khi bạn đặt gói chuyến đi. Việc thêm vào lịch trình chưa giữ phòng.</p>
       <button type="button" className={primaryButton} disabled={!valid || busy}
@@ -94,7 +97,7 @@ export function HotelSelectionForm({ defaultDate, onSubmit, busy, submitLabel, i
 export function BusSelectionForm({ defaultDate, onSubmit, busy, submitLabel }: FormProps<BusDepartureSelection>) {
   const [origin, setOrigin] = useState<PickedCity | null>(null);
   const [destination, setDestination] = useState<PickedCity | null>(null);
-  const [date, setDate] = useState(defaultDate);
+  const [date, setDate] = useState(fromToday(defaultDate));
   const [results, setResults] = useState<BusDeparture[] | null>(null);
   const [chosen, setChosen] = useState<BusDeparture | null>(null);
   const [map, setMap] = useState<SeatMap | null>(null);
@@ -125,10 +128,10 @@ export function BusSelectionForm({ defaultDate, onSubmit, busy, submitLabel }: F
       </div>
       <div className="flex flex-wrap items-end gap-3">
         <div><label htmlFor="bus-date" className={label}>Ngày đi</label>
-          <input id="bus-date" type="date" className={inputClass} value={date} onChange={e => setDate(e.target.value)} /></div>
-        <button type="button" className={secondaryButton} disabled={!origin || !destination || origin.id === destination.id || loading} onClick={search}>Tìm chuyến</button>
+          <input id="bus-date" type="date" className={inputClass} min={vietnamToday()} value={date} onChange={e => setDate(e.target.value)} /></div>
+        <button type="button" className={secondaryButton} disabled={!origin || !destination || origin.id === destination.id || !date || isPastDay(date) || loading} onClick={search}>Tìm chuyến</button>
       </div>
-      <ErrorNote message={error} />
+      <ErrorNote message={isPastDay(date) ? PAST_DATE_MESSAGE : error} />
       {loading && <p className="text-sm text-[#656F81]">Đang tìm chuyến…</p>}
       {results?.length === 0 && <p className="text-sm text-[#656F81]">Chưa có chuyến phù hợp trong ngày này.</p>}
       {results && results.length > 0 && (
@@ -160,8 +163,8 @@ export function BusSelectionForm({ defaultDate, onSubmit, busy, submitLabel }: F
 
 export function TourSelectionForm({ defaultDate, onSubmit, busy, submitLabel }: FormProps<TourDepartureSelection>) {
   const [destination, setDestination] = useState<PickedCity | null>(null);
-  const [from, setFrom] = useState(defaultDate);
-  const [to, setTo] = useState(addDays(defaultDate, 14));
+  const [from, setFrom] = useState(fromToday(defaultDate));
+  const [to, setTo] = useState(addDays(from, 14));
   const [results, setResults] = useState<TourSummary[] | null>(null);
   const [tour, setTour] = useState<PublicTour | null>(null);
   const [departureId, setDepartureId] = useState('');
@@ -189,12 +192,12 @@ export function TourSelectionForm({ defaultDate, onSubmit, busy, submitLabel }: 
       <CityPicker label="Điểm đến của tour" value={destination} onChange={setDestination} />
       <div className="flex flex-wrap items-end gap-3">
         <div><label htmlFor="tour-from" className={label}>Khởi hành từ</label>
-          <input id="tour-from" type="date" className={inputClass} value={from} onChange={e => setFrom(e.target.value)} /></div>
+          <input id="tour-from" type="date" className={inputClass} min={vietnamToday()} value={from} onChange={e => setFrom(e.target.value)} /></div>
         <div><label htmlFor="tour-to" className={label}>đến</label>
           <input id="tour-to" type="date" className={inputClass} min={from} value={to} onChange={e => setTo(e.target.value)} /></div>
-        <button type="button" className={secondaryButton} disabled={!destination || loading} onClick={search}>Tìm tour</button>
+        <button type="button" className={secondaryButton} disabled={!destination || isPastDay(from) || loading} onClick={search}>Tìm tour</button>
       </div>
-      <ErrorNote message={error} />
+      <ErrorNote message={isPastDay(from) ? PAST_DATE_MESSAGE : error} />
       {loading && <p className="text-sm text-[#656F81]">Đang tìm tour…</p>}
       {results?.length === 0 && <p className="text-sm text-[#656F81]">Chưa có tour phù hợp.</p>}
       {results && results.length > 0 && (

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { ErrorNote, formatDate, inputClass, primaryButton, secondaryButton } from '@/components/travel/TravelShell';
+import { PAST_DATE_MESSAGE, fromToday, isPastDay } from '@/lib/booking/bookable-date';
 import { addDays } from '@/lib/trips/flow';
 import type { HotelStaySelection, TripDay, TripItem, TripItemUpdate } from '@/types/trip';
 
@@ -22,12 +23,16 @@ export default function EditItemForm({ item, days, onSave, onClose }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // An unchanged stay that is already past must not block edits to the rest of the item.
+  const plannedCheckIn = item.type === 'HOTEL_STAY' ? item.selection.checkInDate : null;
+  const firstCheckIn = isPastDay(plannedCheckIn) ? plannedCheckIn! : fromToday(days[0].date);
   const hasTimes = item.type === 'PLACE' && (start !== '' || end !== '');
   const cannotClear = item.type === 'PLACE' && !!item.plannedStart && start === '' && end === '';
   const problem = hasTimes && !(start !== '' && end > start) ? 'Giờ kết thúc phải sau giờ bắt đầu.'
     : cannotClear ? 'Hãy nhập cả giờ bắt đầu và giờ kết thúc.'
       : stay && !(stay.checkInDate !== '' && stay.checkOutDate > stay.checkInDate) ? 'Ngày trả phòng phải sau ngày nhận phòng.'
-        : item.type === 'NOTE' && note.trim() === '' ? 'Ghi chú không được để trống.' : null;
+        : stay && stay.checkInDate !== plannedCheckIn && isPastDay(stay.checkInDate) ? PAST_DATE_MESSAGE
+          : item.type === 'NOTE' && note.trim() === '' ? 'Ghi chú không được để trống.' : null;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -59,8 +64,8 @@ export default function EditItemForm({ item, days, onSave, onClose }: {
           <label className={label}>Kết thúc<input type="time" className={field} value={end} onChange={e => setEnd(e.target.value)} /></label>
         </>}
         {stay && <>
-          <label className={label}>Nhận phòng<input type="date" className={field} min={days[0].date} max={days[days.length - 1].date} value={stay.checkInDate} onChange={e => setStay({ ...stay, checkInDate: e.target.value })} /></label>
-          <label className={label}>Trả phòng<input type="date" className={field} min={days[0].date} max={addDays(days[days.length - 1].date, 1)} value={stay.checkOutDate} onChange={e => setStay({ ...stay, checkOutDate: e.target.value })} /></label>
+          <label className={label}>Nhận phòng<input type="date" className={field} min={firstCheckIn} max={days[days.length - 1].date} value={stay.checkInDate} onChange={e => setStay({ ...stay, checkInDate: e.target.value })} /></label>
+          <label className={label}>Trả phòng<input type="date" className={field} min={stay.checkInDate || firstCheckIn} max={addDays(days[days.length - 1].date, 1)} value={stay.checkOutDate} onChange={e => setStay({ ...stay, checkOutDate: e.target.value })} /></label>
           {COUNTS.map(([key, text, min]) => (
             <label key={key} className={label}>{text}<input type="number" min={min} max={20} className={field} value={stay[key]}
               onChange={e => setStay({ ...stay, [key]: Math.min(20, Math.max(min, Math.trunc(Number(e.target.value)) || min)) })} /></label>

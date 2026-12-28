@@ -3,6 +3,8 @@
 import { useState, useRef, useEffect } from "react";
 import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
+import { vietnamToday } from "@/lib/booking/stay-lifecycle";
+import { parseStayDate } from "@/lib/search/stay-dates";
 
 interface DateRangePickerProps {
   onDatesChange?: (startDate: Date | null, endDate: Date | null) => void;
@@ -105,7 +107,7 @@ export function DateRangePicker({
                   setCheckOutDate(null);
                 }
               }}
-              minDate={new Date()}
+              minDate={parseStayDate(vietnamToday()) ?? undefined}
               inline
               className="react-datepicker-custom"
             />

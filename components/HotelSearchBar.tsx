@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
+import { PAST_DATE_MESSAGE, isPastDay } from '@/lib/booking/bookable-date';
+import { vietnamToday } from '@/lib/booking/stay-lifecycle';
 import { parseStayDate, stayNights } from '@/lib/search/stay-dates';
 import { HotelLocationPicker } from './HotelLocationPicker';
 import { HotelGuestPicker } from './HotelGuestPicker';
@@ -184,11 +186,12 @@ export function HotelSearchBar({
 }: HotelSearchBarProps) {
   const [selectedCity, setSelectedCity] = useState<City | null>(null);
   const [selectedHotel, setSelectedHotel] = useState<Hotel | null>(null);
+  const staleDates = isPastDay(initialCheckIn);
   const [checkInDate, setCheckInDate] = useState<Date | null>(
-    parseStayDate(initialCheckIn)
+    staleDates ? null : parseStayDate(initialCheckIn)
   );
   const [checkOutDate, setCheckOutDate] = useState<Date | null>(
-    parseStayDate(initialCheckOut)
+    staleDates ? null : parseStayDate(initialCheckOut)
   );
   const [adults, setAdults] = useState(parseInt(initialAdults || '1'));
   const [children, setChildren] = useState(parseInt(initialChildren || '0'));
@@ -299,6 +302,11 @@ export function HotelSearchBar({
   const handleSearch = () => {
     if (!checkInDate || !checkOutDate || (stayNights(checkInDate,checkOutDate) ?? 0) < 1) {
       alert('Vui lòng chọn ngày nhận và trả phòng');
+      return;
+    }
+    // The page can stay open past midnight.
+    if (checkInDate < parseStayDate(vietnamToday())!) {
+      alert(PAST_DATE_MESSAGE);
       return;
     }
     // Same limit as the server search criteria (F-9B-3).
@@ -437,7 +445,7 @@ export function HotelSearchBar({
                 <DatePicker
                   selected={checkInDate}
                   onChange={handleDatePick}
-                  minDate={new Date()}
+                  minDate={parseStayDate(vietnamToday()) ?? undefined}
                   inline
                   monthsShown={2}
                   startDate={checkInDate}

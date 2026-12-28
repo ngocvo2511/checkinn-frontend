@@ -6,6 +6,9 @@ import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { safeNext } from "@/lib/community/login";
 import { authApi } from "@/lib/api/auth";
+import { PAST_DATE_MESSAGE } from "@/lib/booking/bookable-date";
+import { vietnamToday } from "@/lib/booking/stay-lifecycle";
+import { parseStayDate } from "@/lib/search/stay-dates";
 import { LocationSearch } from "@/components/LocationSearch";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { RoomGuestPicker } from "@/components/RoomGuestPicker";
@@ -291,6 +294,11 @@ function Hero() {
     }
     if (!checkInDate || !checkOutDate) {
       alert("Vui lòng chọn ngày nhận và trả phòng");
+      return;
+    }
+    // The page can stay open past midnight.
+    if (checkInDate < parseStayDate(vietnamToday())!) {
+      alert(PAST_DATE_MESSAGE);
       return;
     }
 
@@ -758,7 +766,7 @@ function ForgotPasswordModal({ onBack, onClose }: { onBack: () => void; onClose:
         <div className="space-y-6">
           <div className="text-center space-y-2">
             <p className="text-xl font-bold text-[#1F2226]">Nhập mã xác thực</p>
-            <p className="text-sm text-[#656F81]">Chúng tôi đã gửi mã 6 số đến {email}</p>
+            <p className="text-sm text-[#656F81]">Nếu {email} đã có tài khoản, mã 6 số sẽ được gửi đến email này. Không nhận được mã? Hãy kiểm tra lại email hoặc đăng ký.</p>
           </div>
 
           {error && (
