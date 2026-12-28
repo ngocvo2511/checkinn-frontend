@@ -130,6 +130,11 @@ export default function AdminSettingsPage() {
                         <div className="flex-1">
                           <p className="text-xs uppercase tracking-[0.2em] text-slate-400">{regulation.regulationKey}</p>
                           <h2 className="mt-1 text-lg font-semibold text-slate-900">{regulation.name}</h2>
+                          {regulation.regulationKey === 'HOLD_EXPIRY_MINUTES' && (
+                            <p className="mt-1 text-sm text-slate-500">
+                              Thời gian giữ phòng khách sạn, tính bằng phút (5–60). Chỉ áp dụng cho lượt giữ phòng mới, sau khoảng một phút; đơn đã tạo giữ nguyên hạn cũ. Không áp dụng cho tour và vé xe khách. Khi tắt, hệ thống dùng 15 phút.
+                            </p>
+                          )}
                         </div>
                         <div className="flex items-center gap-3">
                           <button
