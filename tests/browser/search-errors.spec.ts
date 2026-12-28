@@ -32,11 +32,11 @@ for (const mode of ['name', 'location', 'partial availability', 'malformed avail
     await mock(page, url => {
       if (url.pathname.endsWith('/hotels/offers/page')) {
         if (failing) return mode === 'malformed availability' ? {json:[{hotel,offer:{}}]} : {status:503,json:{}};
-        return {json:[{hotel,offer:{roomTypeId:'good',quantity:1,unitPrice:200000,totalPerNight:200000,availableRooms:2,checkIn:'2026-12-01',checkOut:'2026-12-02',checkedAt:'2026-11-04T00:00:00Z'}}]};
+        return {json:[{hotel,offer:{roomTypeId:'good',quantity:1,unitPrice:200000,totalPerNight:200000,availableRooms:2,checkIn:'2099-12-01',checkOut:'2099-12-02',checkedAt:'2026-11-04T00:00:00Z'}}]};
       }
       return {json:[]};
     });
-    await page.goto(`/search?${mode === 'name' ? 'hotelName' : 'cityName'}=Fixture&checkIn=2026-12-01&checkOut=2026-12-02`);
+    await page.goto(`/search?${mode === 'name' ? 'hotelName' : 'cityName'}=Fixture&checkIn=2099-12-01&checkOut=2099-12-02`);
     await expect(page.getByTestId('search-error')).toBeVisible();
     await expect(page.getByText('Không tìm thấy khách sạn phù hợp', {exact:true})).toHaveCount(0);
     await expect(page.getByText('Tìm thấy 0 khách sạn', {exact:true})).toHaveCount(0);
@@ -165,10 +165,10 @@ for (const picker of ['home','search']) {
 
 test('search displays server offer price instead of the cheapest catalog room', async ({page}) => {
   await mock(page, url => {
-    if (url.pathname.endsWith('/hotels/offers/page')) return {json:[{hotel:{...hotel,lowestPrice:100000},offer:{roomTypeId:'good',quantity:1,unitPrice:300000,totalPerNight:300000,availableRooms:2,checkIn:'2026-12-01',checkOut:'2026-12-02',checkedAt:'2026-11-04T00:00:00Z'}}]};
+    if (url.pathname.endsWith('/hotels/offers/page')) return {json:[{hotel:{...hotel,lowestPrice:100000},offer:{roomTypeId:'good',quantity:1,unitPrice:300000,totalPerNight:300000,availableRooms:2,checkIn:'2099-12-01',checkOut:'2099-12-02',checkedAt:'2026-11-04T00:00:00Z'}}]};
     return {json:[]};
   });
-  await page.goto('/search?cityName=Fixture&checkIn=2026-12-01&checkOut=2026-12-02');
+  await page.goto('/search?cityName=Fixture&checkIn=2099-12-01&checkOut=2099-12-02');
   await expect(page.getByText('300.000 VND',{exact:true})).toBeVisible();
   await expect(page.getByText('100.000 VND',{exact:true})).toHaveCount(0);
 });
@@ -229,7 +229,7 @@ test('choosing a province preserves its type through the picker, URL and offer r
     }
     return {json:[]};
   });
-  await page.goto('/search?cityName=Fixture&checkIn=2026-12-01&checkOut=2026-12-02');
+  await page.goto('/search?cityName=Fixture&checkIn=2099-12-01&checkOut=2099-12-02');
   await page.getByRole('button',{name:'Fixture',exact:true}).click();
   await page.getByPlaceholder('Tìm kiếm địa điểm...').fill('province');
   await page.getByText('Fixture province',{exact:true}).click();

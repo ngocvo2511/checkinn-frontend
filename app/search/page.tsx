@@ -9,6 +9,7 @@ import { SearchFilters } from "@/components/SearchFilters";
 import { HotelSearchBar } from "@/components/HotelSearchBar";
 import { hotelApi, Hotel as ApiHotel } from "@/lib/api/hotels";
 import { amenityTitles, guestReviewFacts } from "@/lib/search/hotel-facts";
+import { PAST_DATE_MESSAGE, isPastDay } from "@/lib/booking/bookable-date";
 import { parseSearchFilters, patchSearchFilters, parseSearchPaging, patchSearchPaging, type SearchPaging, type SearchFilterValues } from "@/lib/search/criteria";
 import { TEXT_SEARCH_ENABLED, TextSearchUnavailableError, parseTextQuery, patchTextQuery, searchOffersByText } from "@/lib/search/text-query";
 import { TextSearchBox } from "@/components/TextSearchBox";
@@ -92,6 +93,13 @@ export default function SearchPage() {
       const requestedRooms = Math.max(1, Number.parseInt(rooms, 10) || 1);
       const requestedAdults = Math.max(1, Number.parseInt(adults, 10) || 1);
       const requestedChildren = Math.max(0, Number.parseInt(children, 10) || 0);
+
+      if (isPastDay(checkIn)) {
+        setHotels([]);setTotalResults(0);setTotalPages(0);setAvailableAmenities([]);
+        setError(PAST_DATE_MESSAGE);
+        setLoading(false);
+        return;
+      }
 
       // Handle hotel name search - redirect to hotel detail page
       if (hotelName) {
