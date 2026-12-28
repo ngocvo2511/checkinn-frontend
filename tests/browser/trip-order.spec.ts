@@ -102,7 +102,7 @@ async function setup(page: Page, viewport: { width: number; height: number }, in
       if (path === '/api/places/search') return json(route, 200, { items: [{ id: 'p1', name: 'Cầu Kính Rồng Mây', category: 'ATTRACTION', latitude: 22.3, longitude: 103.8, address: 'Lai Châu', provinceName: 'Lai Châu' }], nextCursor: null });
       if (path === '/api/hotel/hotels/search') return json(route, 200, [hotelRecord()]);
       if (path === '/api/hotel/hotels/h1') return json(route, 200, hotelRecord());
-      if (path === '/cities/search/locations') return json(route, 200, [{ id: url.searchParams.get('query') === 'Hà Nội' ? 'c1' : 'c2', name: url.searchParams.get('query') }]);
+      if (path === '/cities/all-locations') return json(route, 200, [{ id: 'c1', name: 'Hà Nội', type: 'CITY' }, { id: 'c2', name: 'Sa Pa', parentName: 'Lào Cai', type: 'CITY' }]);
       if (path === '/api/transport/departures/search') return json(route, 200, { items: [{ id: 'bus1', routeId: 'r', operatorName: 'Nhà xe Sao', originCityId: 'c1', originCityName: 'Hà Nội', destinationCityId: 'c2', destinationCityName: 'Sa Pa', departureAt: '2027-01-10T01:00:00Z', arrivalAt: '2027-01-10T07:00:00Z', seatPrice: 300000, currency: 'VND', layoutCode: 'L', layoutName: 'Giường nằm', seatCapacity: 4, availableSeats: 4, policyCode: 'BUS_STANDARD' }], page: 0, size: 20, totalItems: 1 });
       if (path === '/api/transport/departures/bus1/seats') return json(route, 200, { departureId: 'bus1', layoutCode: 'L', layoutName: 'Giường nằm', decks: 1, rows: 2, columns: 2, seats: ['A01', 'A02', 'B01', 'B02'].map((code, i) => ({ code, deck: 1, row: Math.floor(i / 2) + 1, column: (i % 2) + 1, status: 'AVAILABLE' })) });
 

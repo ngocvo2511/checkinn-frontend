@@ -120,7 +120,7 @@ export function LocationSearch({ onCitySelect, onHotelSelect }: LocationSearchPr
       </button>
 
       {isOpen && (
-        <div className="absolute top-full left-0 z-50 mt-2 w-full min-w-[320px] md:w-[520px] md:max-w-[560px] rounded-2xl border border-[#E4E6EB] bg-white shadow-2xl">
+        <div className="absolute top-full left-0 z-50 mt-2 w-full min-w-[min(320px,calc(100vw-4rem))] md:w-[520px] md:max-w-[560px] rounded-2xl border border-[#E4E6EB] bg-white shadow-2xl">
           <div className="border-b border-[#E4E6EB] px-6 py-4">
             <div className="relative">
               <svg

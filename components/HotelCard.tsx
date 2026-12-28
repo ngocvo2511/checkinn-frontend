@@ -41,9 +41,9 @@ export function HotelCard({ hotel, onSelect }: HotelCardProps) {
   };
 
   return (
-    <div className="flex gap-4 rounded-2xl border border-[#DDDFE3] bg-white p-4 hover:shadow-lg hover:border-[#0057FF] transition-all duration-300">
+    <div className="flex flex-col gap-4 sm:flex-row rounded-2xl border border-[#DDDFE3] bg-white p-4 hover:shadow-lg hover:border-[#0057FF] transition-all duration-300">
       {/* Image */}
-      <div className="relative h-48 w-48 flex-shrink-0 overflow-hidden rounded-xl group">
+      <div className="relative h-48 w-full sm:w-48 flex-shrink-0 overflow-hidden rounded-xl group">
         <img
           src={hotel.image}
           alt={hotel.name}
@@ -56,9 +56,9 @@ export function HotelCard({ hotel, onSelect }: HotelCardProps) {
         )}
       </div>
       {/* Content */}
-      <div className="flex-1">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex-1">
+      <div className="flex-1 max-sm:min-w-0">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex-1 max-sm:min-w-0">
             <h3 className="text-lg font-bold text-[#1F2226] mb-4">{hotel.name}</h3>
 
             {hotel.accommodationTypeLabel && <p className="text-sm font-medium text-blue-700 mb-2">{hotel.accommodationTypeLabel}</p>}
@@ -128,7 +128,7 @@ export function HotelCard({ hotel, onSelect }: HotelCardProps) {
           </div>
 
           {/* Right Section */}
-          <div className="flex flex-col items-end justify-between h-full min-h-[175px]">
+          <div className="flex flex-col items-end justify-between max-sm:gap-3 sm:h-full sm:min-h-[175px]">
             {/* Rating */}
             {hotel.rating !== null && hotel.reviewCount !== null && hotel.reviewCount > 0 ? (
               <div className="text-right">

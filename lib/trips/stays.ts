@@ -31,7 +31,7 @@ export function nearestCity<C extends { latitude?: number | null; longitude?: nu
   return best;
 }
 
-const plain = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
+export const plain = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
 
 /** The longest city name inside a free text such as "Đà Lạt, Lâm Đồng". */
 export function cityByName<C extends { name: string }>(cities: readonly C[], text: string): C | null {
