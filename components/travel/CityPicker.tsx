@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { cityApi, type City } from '@/lib/api/cities';
 import { matchCities } from '@/lib/travel/city-match';
 import { inputClass } from './TravelShell';
@@ -28,6 +28,7 @@ export default function CityPicker({ label, value, onChange, disabled = false }:
   const [text, setText] = useState(value?.name ?? '');
   const [locations, setLocations] = useState<City[]>([]);
   const [open, setOpen] = useState(false);
+  const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [shownValue, setShownValue] = useState(value);
   const [clearedByTyping, setClearedByTyping] = useState(false);
   if (shownValue !== value) {
@@ -46,13 +47,20 @@ export default function CityPicker({ label, value, onChange, disabled = false }:
     if (searching) loadCatalog().then(setLocations).catch(() => {});
   }, [term, searching]);
 
+  useEffect(() => () => clearTimeout(closing.current), []);
+
+  function show() {
+    clearTimeout(closing.current);
+    setOpen(true);
+  }
+
   return (
     <div className="relative">
       <label htmlFor={id} className="mb-1 block text-sm font-medium text-[#383E48]">{label}</label>
       <input id={id} value={text} disabled={disabled} autoComplete="off" placeholder="Nhập tên thành phố…"
         className={inputClass} role="combobox" aria-expanded={visible.length > 0} aria-controls={`${id}-list`}
-        onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
-        onChange={event => { setText(event.target.value); if (value) { setClearedByTyping(true); onChange(null); } }} />
+        onFocus={show} onBlur={() => { closing.current = setTimeout(() => setOpen(false), 150); }}
+        onChange={event => { show(); setText(event.target.value); if (value) { setClearedByTyping(true); onChange(null); } }} />
       {visible.length > 0 && (
         <ul id={`${id}-list`} role="listbox" className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-xl border border-[#DDDFE3] bg-white py-1 shadow-lg">
           {visible.map(city => (

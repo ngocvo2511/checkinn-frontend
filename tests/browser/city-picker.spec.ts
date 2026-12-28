@@ -70,3 +70,56 @@ test('Hotel search by province', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Tỉnh Đà Nẵng, Việt Nam/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Đà Nẵng\s*Đà Nẵng, Việt Nam/ })).toBeVisible();
 });
+
+async function chooseDaNang(page: Page) {
+  const origin = page.getByLabel('Điểm đi');
+  await origin.fill('Đà Nẵng');
+  await page.getByRole('option').getByRole('button').click();
+  return origin;
+}
+
+test('Change the city right after choosing', async ({ page }) => {
+  await setup(page);
+  await page.goto('/transport');
+  const origin = await chooseDaNang(page);
+  await expect(origin).toBeFocused();
+  await origin.fill('Hà Nội');
+  await page.getByRole('option', { name: /Hà Nội/ }).getByRole('button').click();
+  await expect(origin).toHaveValue('Hà Nội');
+});
+
+test('List closes after a choice', async ({ page }) => {
+  await setup(page);
+  await page.goto('/transport');
+  const origin = await chooseDaNang(page);
+  await expect(origin).toBeFocused();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(origin).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('Quick return to the field', async ({ page }) => {
+  await setup(page);
+  await page.goto('/transport');
+  await page.clock.install();
+  const origin = page.getByLabel('Điểm đi');
+  await origin.fill('Nha');
+  await expect(page.getByRole('option')).toHaveCount(1);
+  await origin.blur();
+  await origin.focus();
+  await origin.fill('Nha T');
+  await page.clock.runFor(500);
+  await expect(page.getByRole('option')).toHaveCount(1);
+});
+
+test('Search with unfinished text', async ({ page }) => {
+  const calls = await setup(page);
+  await page.goto('/transport');
+  const origin = await chooseDaNang(page);
+  await page.getByLabel('Điểm đến').fill('Nha Trang');
+  await page.getByRole('option', { name: /Nha Trang/ }).getByRole('button').click();
+  await origin.fill('Hà');
+  await expect(page.getByRole('button', { name: 'Tìm chuyến' })).toBeDisabled();
+  await origin.press('Enter');
+  await expect(page).toHaveURL(/\/transport$/);
+  expect(calls.some(url => url.pathname.endsWith('/departures/search'))).toBe(false);
+});
