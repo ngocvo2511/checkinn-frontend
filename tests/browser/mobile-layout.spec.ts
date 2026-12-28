@@ -76,7 +76,7 @@ async function onScreen(page: Page, target: Locator) {
 const hotelUrl = `/hotel/${hotelId}?checkIn=${day(10)}&checkOut=${day(12)}&adults=2&children=0&rooms=1`;
 const choose = (page: Page) => page.getByRole('button', { name: 'Chọn', exact: true });
 
-for (const width of [360, 390]) {
+for (const width of [360, 390, 640, 768, 820, 1023]) {
   test.describe(`${width} px`, () => {
     test.use({ viewport: { width, height: 800 } });
 
@@ -100,6 +100,7 @@ for (const width of [360, 390]) {
       await onScreen(page, page.getByText('12.500.000 VND', { exact: true }));
       await onScreen(page, page.getByRole('combobox', { name: /Số phòng/ }));
       await onScreen(page, page.getByTestId('room-availability'));
+      await fitsPage(page);
       await choose(page).click();
       await expect(page).toHaveURL(/\/booking\?/);
     });
@@ -122,14 +123,16 @@ for (const width of [360, 390]) {
       await onScreen(page, page.getByRole('button', { name: 'Chọn phòng' }).first());
     });
 
-    test('the help center stacks the menu and the content', async ({ page }) => {
+    test('the help center menu and content fit', async ({ page }) => {
       await setup(page);
       await page.goto('/help-center');
       const heading = page.getByRole('heading', { name: 'Help and feedback' });
       await onScreen(page, heading);
       await fitsPage(page);
       const menu = (await page.locator('aside').boundingBox())!;
-      expect((await heading.boundingBox())!.y).toBeGreaterThan(menu.y + menu.height);
+      const title = (await heading.boundingBox())!;
+      if (width < 768) expect(title.y).toBeGreaterThan(menu.y + menu.height);
+      else expect(title.x).toBeGreaterThan(menu.x + menu.width);
     });
 
     test('every accommodation type on the home page is reachable', async ({ page }) => {
@@ -150,13 +153,16 @@ for (const width of [360, 390]) {
       await page.getByText('Địa điểm', { exact: true }).click();
       const location = page.locator('div.shadow-2xl', { has: page.getByPlaceholder('Tìm điểm đến hoặc khách sạn...') }).last();
       await onScreen(page, location);
+      await fitsPage(page);
       await page.getByRole('heading', { level: 1 }).click();
 
       await page.getByText('Nhận phòng', { exact: true }).click();
       await onScreen(page, page.locator('.react-datepicker'));
+      await fitsPage(page);
       await page.locator('.react-datepicker__day:not(.react-datepicker__day--disabled):not(.react-datepicker__day--outside-month)').first().click();
       await page.getByText('Trả phòng', { exact: true }).click();
       await onScreen(page, page.locator('.react-datepicker'));
+      await fitsPage(page);
       await page.getByRole('heading', { level: 1 }).click();
 
       await page.getByText('Phòng và Khách', { exact: true }).click();
@@ -176,17 +182,19 @@ for (const width of [360, 390]) {
   });
 }
 
-test.describe('1280 px', () => {
-  test.use({ viewport: { width: 1280, height: 800 } });
+for (const width of [1024, 1280]) {
+  test.describe(`${width} px`, () => {
+    test.use({ viewport: { width, height: 800 } });
 
-  test('the room options stay a five-column table', async ({ page }) => {
-    await setup(page);
-    await page.goto(hotelUrl);
-    const header = page.getByText('Lựa chọn phòng', { exact: true });
-    await expect(header).toBeVisible();
-    const top = (await header.boundingBox())!.y;
-    for (const title of ['Khách', 'Giá/phòng/đêm', 'Phòng'])
-      expect((await page.getByText(title, { exact: true }).filter({ visible: true }).last().boundingBox())!.y).toBeCloseTo(top, 0);
-    await onScreen(page, choose(page));
+    test('the room options stay a five-column table', async ({ page }) => {
+      await setup(page);
+      await page.goto(hotelUrl);
+      const header = page.getByText('Lựa chọn phòng', { exact: true });
+      await expect(header).toBeVisible();
+      const top = (await header.boundingBox())!.y;
+      for (const title of ['Khách', 'Giá/phòng/đêm', 'Phòng'])
+        expect((await page.getByText(title, { exact: true }).filter({ visible: true }).last().boundingBox())!.y).toBeCloseTo(top, 0);
+      await onScreen(page, choose(page));
+    });
   });
-});
+}
