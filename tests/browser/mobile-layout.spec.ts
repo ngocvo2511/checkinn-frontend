@@ -182,6 +182,20 @@ for (const width of [360, 390, 640, 768, 820, 1023]) {
   });
 }
 
+for (const width of [1024, 1100]) {
+  test.describe(`${width} px guest panel`, () => {
+    test.use({ viewport: { width, height: 800 } });
+
+    test('the open guest panel stays inside the screen', async ({ page }) => {
+      await setup(page);
+      await page.goto('/');
+      await page.getByText('Phòng và Khách', { exact: true }).click();
+      await onScreen(page, page.locator('div.shadow-2xl', { hasText: 'Số lượng phòng' }).last());
+      await fitsPage(page);
+    });
+  });
+}
+
 for (const width of [1024, 1280]) {
   test.describe(`${width} px`, () => {
     test.use({ viewport: { width, height: 800 } });
