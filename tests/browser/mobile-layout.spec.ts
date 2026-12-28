@@ -59,6 +59,18 @@ async function onScreen(page: Page, target: Locator) {
   const box = (await target.boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  const frame = await target.evaluate(element => {
+    for (let parent = element.parentElement; parent; parent = parent.parentElement)
+      if (getComputedStyle(parent).overflowX !== 'visible') {
+        const { left, right } = parent.getBoundingClientRect();
+        return { left, right };
+      }
+    return null;
+  });
+  if (!frame) return;
+  // Sub-pixel layout rounding.
+  expect(box.x).toBeGreaterThanOrEqual(frame.left - 0.5);
+  expect(box.x + box.width).toBeLessThanOrEqual(frame.right + 0.5);
 }
 
 const hotelUrl = `/hotel/${hotelId}?checkIn=${day(10)}&checkOut=${day(12)}&adults=2&children=0&rooms=1`;

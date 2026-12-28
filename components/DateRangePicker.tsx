@@ -112,6 +112,7 @@ export function DateRangePicker({
               }}
               minDate={parseStayDate(vietnamToday()) ?? undefined}
               inline
+              allowSameDay
               className="react-datepicker-custom"
             />
           </div>
@@ -167,6 +168,7 @@ export function DateRangePicker({
                   : new Date()
               }
               inline
+              allowSameDay
               className="react-datepicker-custom"
             />
           </div>

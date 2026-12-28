@@ -61,3 +61,17 @@ test('a click outside closes the calendar and keeps the dates', async ({ page })
   await expect(page.getByText('20 thg 3')).toBeVisible();
   await expect(page.getByText('Chọn ngày')).toHaveCount(1);
 });
+
+for (const field of [checkIn, checkOut]) {
+  test(`picking the selected ${field === checkIn ? 'check-in' : 'check-out'} day again closes the calendar`, async ({ page }) => {
+    await checkIn(page).click();
+    await day(page, 20).click();
+    await checkOut(page).click();
+    await day(page, 22).click();
+    await field(page).click();
+    await day(page, field === checkIn ? 20 : 22).click();
+    await expect(calendar(page)).toBeHidden();
+    await expect(page.getByText('20 thg 3')).toBeVisible();
+    await expect(page.getByText('22 thg 3')).toBeVisible();
+  });
+}
