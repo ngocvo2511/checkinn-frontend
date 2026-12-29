@@ -148,6 +148,12 @@ export default function AdminReportsPage() {
               </div>
             </section>
 
+          {adminSummary.coverage?.complete === false && (
+            <p role="status" className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm font-semibold text-amber-800">
+              Chưa gồm {adminSummary.coverage.unresolvedBookings.toLocaleString('vi-VN')} đơn thuộc {adminSummary.coverage.unresolvedHotels.toLocaleString('vi-VN')} khách sạn vì dữ liệu giao dịch chưa được đối soát.
+            </p>
+          )}
+
           {/* Summary Cards */}
           <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <div className="rounded-2xl border border-[#E8E9F1] bg-gradient-to-br from-[#0066FF] to-[#004FC4] p-5 text-white shadow-[0_14px_30px_rgba(0,102,255,0.25)]">
@@ -241,6 +247,7 @@ export default function AdminReportsPage() {
                     ) : (
                       <>
                         <p className="mt-2 text-2xl font-bold">{item.revenue.toLocaleString('vi-VN')} ₫</p>
+                        {item.incomplete && <p className="mt-1 text-sm font-semibold text-amber-800">Chưa đầy đủ</p>}
                         <p className="mt-1 text-sm text-[#656F81]">Hoa hồng: {(item.commission ?? 0).toLocaleString('vi-VN')} ₫</p>
                         <p className="text-sm text-[#656F81]">Thực nhận: {(item.netRevenue ?? 0).toLocaleString('vi-VN')} ₫</p>
                       </>

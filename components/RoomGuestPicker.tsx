@@ -76,7 +76,7 @@ export function RoomGuestPicker({ onSelectionChange, initialRooms = 1, initialAd
       </button>
 
       {isOpen && (
-        <div className="absolute top-full left-0 z-50 mt-2 w-full min-w-[320px] md:w-[380px] rounded-2xl border border-[#E4E6EB] bg-white shadow-2xl">
+        <div className="absolute top-full left-0 md:max-xl:left-auto md:max-xl:right-0 z-50 mt-2 w-full min-w-[min(320px,calc(100vw-4rem))] md:w-[380px] rounded-2xl border border-[#E4E6EB] bg-white shadow-2xl">
           <div className="px-6 py-5 space-y-5">
             {/* Rooms */}
             <div className="flex items-center justify-between">
