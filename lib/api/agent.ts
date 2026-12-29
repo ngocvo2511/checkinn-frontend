@@ -82,7 +82,7 @@ export interface AgentConversation {
 /** `excerpt` is absent when the answer already is that text; `articleId` is only on a help article. */
 export interface AgentSource { title: string; type: string; excerpt?: string; articleId?: string }
 export function validSources(v: unknown): v is AgentSource[] {
-  return Array.isArray(v) && v.length > 0 && v.length <= 4 && v.every(s => object(s)
+  return Array.isArray(v) && v.length > 0 && v.length <= 6 && v.every(s => object(s)
     && typeof s.title === 'string' && s.title.trim().length > 0 && s.title.length <= 300
     && typeof s.type === 'string' && /^[A-Z][A-Z_]{0,31}$/.test(s.type)
     && (s.excerpt === undefined || (typeof s.excerpt === 'string' && s.excerpt.length <= 1000))

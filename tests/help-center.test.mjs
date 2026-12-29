@@ -31,8 +31,9 @@ test('malformed sources are dropped and the answer stays',()=>{
  const help={title:'Tích điểm',type:'HELP',excerpt:'Điểm…',articleId:'tich-diem'};
  const parsed=parseConversation(view({sources:[{...help,later:1}]}));
  assert.deepEqual(parsed.sources,[help]);assert.equal(guidanceShown(parsed),true);
+ assert.equal(parseConversation(view({sources:Array(6).fill(help)})).sources.length,6); // four passages of the hotel and two articles
  assert.equal(guidanceShown(parseConversation(view({sources:[{title:'Chính sách',type:'POLICY',excerpt:'x'}]}))),false);
- for(const sources of [undefined,null,'x',[],[{}],[{...help,title:' '}],[{...help,articleId:'javascript:alert(1)'}],[{...help,excerpt:1}],[{...help,type:'help'}],Array(5).fill(help)]){
+ for(const sources of [undefined,null,'x',[],[{}],[{...help,title:' '}],[{...help,articleId:'javascript:alert(1)'}],[{...help,excerpt:1}],[{...help,type:'help'}],Array(7).fill(help)]){
   const kept=parseConversation(view({sources}));assert.equal(kept.sources,undefined);assert.equal(kept.message,'x');assert.equal(guidanceShown(kept),false);
  }
  assert.equal(guidanceShown(null),false);
