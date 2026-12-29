@@ -2,6 +2,7 @@
 import { getAccessToken } from '@/lib/auth/token-store';
 
 import { errorMessage } from '@/lib/error-message';
+import { isEmail, INVALID_EMAIL_MESSAGE } from '@/lib/auth/email';
 import { otpRateLimit, useOtpCooldown } from '@/lib/otp-rate-limit';
 
 import { useEffect, useMemo, useState } from "react";
@@ -968,9 +969,9 @@ export default function HotelDetailPage() {
                     </div>
 
                     {/* Right: Table */}
-                    <div className="flex flex-col mt-[48px] border border-[#E5E7EB] rounded-lg overflow-hidden h-fit w-full">
+                    <div className="flex flex-col lg:mt-[48px] border border-[#E5E7EB] rounded-lg overflow-hidden h-fit w-full">
                       {/* Table Header */}
-                      <div className="grid grid-cols-[1fr_120px_140px_80px_100px] gap-0 bg-[#F9FAFB] border-b border-[#E5E7EB]">
+                      <div className="hidden lg:grid lg:grid-cols-[1fr_120px_140px_80px_100px] gap-0 bg-[#F9FAFB] border-b border-[#E5E7EB]">
                         <div className="text-sm font-semibold text-[#0F172A] border-r border-[#E5E7EB] px-4 py-3">Lựa chọn phòng</div>
                         <div className="text-sm font-semibold text-[#0F172A] text-center border-r border-[#E5E7EB] px-4 py-3">Khách</div>
                         <div className="text-sm font-semibold text-[#0F172A] border-r border-[#E5E7EB] px-4 py-3">Giá/phòng/đêm</div>
@@ -979,9 +980,9 @@ export default function HotelDetailPage() {
                       </div>
 
                       {/* Table Body */}
-                      <div className="grid grid-cols-[1fr_120px_140px_80px_100px] gap-0 items-start hover:bg-[#F9FAFB] transition">
+                      <div className="grid grid-cols-1 lg:grid-cols-[1fr_120px_140px_80px_100px] gap-0 items-start hover:bg-[#F9FAFB] transition">
                         {/* Column 1: Room Details */}
-                        <div className="flex flex-col gap-2 flex-1 border-r border-[#E5E7EB] px-4 py-3">
+                        <div className="flex flex-col gap-2 flex-1 border-b lg:border-b-0 lg:border-r border-[#E5E7EB] px-4 py-3">
                           {room.capacity?.breakfastIncluded ? (
                             <p className="text-sm text-[#374151] font-medium">Bữa sáng cho {room.capacity.breakfastQuantity != null && room.capacity.breakfastQuantity > 0 ? `${room.capacity.breakfastQuantity} người` : "khách lưu trú theo hạng phòng"}</p>
                           ) : (
@@ -998,7 +999,9 @@ export default function HotelDetailPage() {
                         </div>
 
                         {/* Column 2: Guests */}
-                        <div className="flex items-start gap-3 justify-center border-r border-[#E5E7EB] px-4 py-3 h-full">
+                        <div className="flex items-center justify-between gap-3 border-b lg:items-start lg:justify-center lg:border-b-0 lg:border-r border-[#E5E7EB] px-4 py-3 h-full">
+                          <span className="text-left text-sm font-semibold text-[#0F172A] lg:hidden">Khách</span>
+                          <div className="flex gap-3 lg:contents">
                           {facts.capacityKnown ? <>
                           <div className="flex items-center gap-1">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -1016,19 +1019,25 @@ export default function HotelDetailPage() {
                             </div>
                           )}
                                                   </> : <span className="text-xs text-amber-800">Chưa xác minh sức chứa</span>}
+                          </div>
                         </div>
 
                         {/* Column 3: Price */}
-                        <div className="text-right border-r border-[#E5E7EB] px-4 py-3 h-full">
+                        <div className="flex items-start justify-between gap-3 border-b lg:block lg:border-b-0 lg:border-r border-[#E5E7EB] px-4 py-3 h-full text-right">
+                          <span className="text-left text-sm font-semibold text-[#0F172A] lg:hidden">Giá/phòng/đêm</span>
+                          <div>
                           <p className="text-lg font-bold text-[#DC2626]">{formatPrice(roomPrice)}{roomPrice !== undefined ? " VND" : ""}</p>
                           {quantity > 1 && (
                             <p className="text-xs text-[#6B7280] mt-1">= {formatPrice(roomPrice === undefined ? undefined : roomPrice * quantity)} VND</p>
                           )}
                           <p className="text-xs text-[#6B7280] mt-1">Giá cơ bản</p>
+                          </div>
                         </div>
 
                         {/* Column 4: Quantity */}
-                        <div className="text-center border-r border-[#E5E7EB] px-4 py-3 h-full">
+                        <div className="flex items-start justify-between gap-3 border-b text-right lg:block lg:text-center lg:border-b-0 lg:border-r border-[#E5E7EB] px-4 py-3 h-full">
+                          <span className="text-left text-sm font-semibold text-[#0F172A] lg:hidden">Phòng</span>
+                          <div>
                           {availabilityState?.status === 'ready' && availabilityState.freeRooms > 0 ? (
                             <select
                               aria-label={`Số phòng ${room.name}`}
@@ -1047,6 +1056,7 @@ export default function HotelDetailPage() {
                               : availabilityState?.status === 'ready' && availabilityState.freeRooms > 0 ? `Còn ${availabilityState.freeRooms} phòng` : ''}
                           </p>
                           {stayCheck.message && nights >= 1 && <p className="mt-1 text-xs font-medium text-[#B45309]">{stayCheck.message}</p>}
+                          </div>
                         </div>
 
                         {/* Column 5: Button */}
@@ -1057,7 +1067,7 @@ export default function HotelDetailPage() {
                               handleBookRoom(room);
                             }}
                             disabled={!facts.hasRequiredDetails || !stayCheck.ok || Boolean(quantity > 1 && selectedRoomType && selectedRoomType !== room.id)}
-                            className={`rounded-lg px-4 py-2 text-white text-sm font-semibold shadow transition ${
+                            className={`w-full lg:w-auto rounded-lg px-4 py-2 text-white text-sm font-semibold shadow transition ${
                               !facts.hasRequiredDetails || !stayCheck.ok || quantity > 1 && selectedRoomType && selectedRoomType !== room.id
                                 ? "bg-[#9CA3AF] cursor-not-allowed"
                                 : "bg-[#2563EB] hover:bg-[#1D4ED8]"
@@ -1530,7 +1540,7 @@ export default function HotelDetailPage() {
                     return (
                       <div
                         key={review.id}
-                        className="bg-white rounded-xl border border-[#E5E7EB] p-6 hover:shadow-md transition-shadow flex gap-6"
+                        className="bg-white rounded-xl border border-[#E5E7EB] p-6 hover:shadow-md transition-shadow flex flex-col gap-3 lg:flex-row lg:gap-6"
                       >
                         {/* Left: Avatar fixed, name slightly lower */}
                         <div className="flex items-start gap-3 flex-shrink-0">
@@ -1541,10 +1551,10 @@ export default function HotelDetailPage() {
                         </div>
 
                         {/* Right: Rating, Date, Content, Buttons */}
-                        <div className="flex-1 ml-25">
+                        <div className="flex-1 lg:ml-25">
                           {/* Rating + Date Row */}
                           <div className="flex items-center mb-3">
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
                               <img
                                 src="https://ik.imagekit.io/tvlk/image/imageResource/2024/05/13/1715575526353-f84706e8ff60eebdb59c3e338fe33e4b.png?tr=h-16,q-75,w-16"
                                 alt="star"
@@ -1552,7 +1562,7 @@ export default function HotelDetailPage() {
                               />
                               <span className="font-bold text-[#0F172A] text-lg">{review.rating?.toFixed(1) || '0'}</span>
                               <span className="text-base font-bold text-[#9CA3AF]">/10</span>
-                              <p className="text-base font-bold text-[#6B7280] whitespace-nowrap ml-3">{formatDate(review.createdAt)}</p>
+                              <p className="text-base font-bold text-[#6B7280] lg:whitespace-nowrap lg:ml-3">{formatDate(review.createdAt)}</p>
                             </div>
                           </div>
 
@@ -1828,6 +1838,11 @@ function SignupModal({ onClose, onSwitchToLogin }: { onClose: () => void; onSwit
   const handleSubmit = async () => {
     if (!fullName || !username || !email || !password || !confirmPassword) {
       setError("Please fill in all fields");
+      return;
+    }
+
+    if (!isEmail(email)) {
+      setError(INVALID_EMAIL_MESSAGE);
       return;
     }
 

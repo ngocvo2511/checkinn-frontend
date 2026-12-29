@@ -113,6 +113,28 @@ test('hotel reject 409 shows the reload message',async({page})=>{
  await page.getByRole('button',{name:'Từ chối',exact:true}).click();
  await expect(page.getByRole('alert').filter({hasText:'Thông tin đã thay đổi, tải lại'})).toBeVisible();
 });
+test('hotel reject 400 shows the server message at the reason and allows sending again',async({page})=>{
+ await login(page,'ADMIN');const notes:string[]=[];
+ await mock(page,(u,m,route)=>{
+  if(u.pathname.endsWith(`/hotels/pending/${hotelId}`)){route.fulfill({headers:cors,json:{...hotel,revision:7,approvedStatus:'PENDING',contactEmail:'a@example.invalid',contactPhone:'0900000000',createdAt:'2026-12-01T00:00:00Z',owner:{id:owner,fullName:'Owner',email:'o@example.invalid'}}});return true;}
+  if(u.pathname.endsWith(`/hotels/${hotelId}/reject`)&&m==='POST'){
+   notes.push(route.request().postDataJSON().note);
+   route.fulfill(notes.length===1?{status:400,headers:cors,json:{message:'Cần lý do từ chối (1–1000 ký tự)'}}:{headers:cors,body:'ok'});return true;
+  }
+  return false;
+ });
+ await page.goto('/admin/pending/'+hotelId);
+ const reason=page.getByLabel(/Lý do từ chối \(bắt buộc/);
+ await expect(reason).toHaveAttribute('maxlength','1000');
+ await reason.fill('Thiếu hồ sơ');
+ await page.getByRole('button',{name:'Từ chối',exact:true}).click();
+ await expect(reason).toHaveAccessibleDescription('Cần lý do từ chối (1–1000 ký tự)');
+ await expect(page.getByRole('button',{name:'Duyệt khách sạn'})).toBeEnabled();
+ await reason.fill('Thiếu giấy phép');
+ await expect(page.getByText('Cần lý do từ chối (1–1000 ký tự)')).toHaveCount(0);
+ await page.getByRole('button',{name:'Từ chối',exact:true}).click();
+ await expect.poll(()=>notes).toEqual(['Thiếu hồ sơ','Thiếu giấy phép']);
+});
 test('unchanged submit on an approved hotel sends no request',async({page})=>{
  await login(page,'OWNER');let proposals=0;
  await mock(page,(u,m,route)=>{
