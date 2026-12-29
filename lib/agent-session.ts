@@ -99,6 +99,8 @@ export type AgentNoticeKind = 'SELECTION' | 'BUSY' | 'DATA' | 'UNVERIFIED';
  */
 export const agentViewNotice = (view: AgentConversation): { kind: AgentNoticeKind; text: string } | null => {
   if (!(view.errors.length > 0 || view.outcome === 'UNAVAILABLE' || view.outcome === 'PARTIAL')) return null;
+  // The message already answers from content with its sources: asking to select again or to retry would contradict it.
+  if (view.sources?.length && view.outcome !== 'PARTIAL' && view.status !== 'READ_UNAVAILABLE') return null;
   if (view.errors.includes('SELECTION_REQUIRED')) return { kind: 'SELECTION', text: 'Hãy tìm lại khách sạn và chọn từ kết quả mới; sau đó yêu cầu danh sách phòng mới để chọn lại.' };
   if (view.status === 'READ_UNAVAILABLE') return { kind: 'DATA', text: 'Chưa lấy được dữ liệu để trả lời; đây không phải kết quả trống. Hãy thử lại.' };
   if (view.outcome === 'PARTIAL') return { kind: 'DATA', text: 'Một phần dữ liệu chưa thể xác minh. Hãy yêu cầu kiểm tra lại; đây không phải kết quả trống.' };
