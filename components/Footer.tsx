@@ -31,7 +31,7 @@ export default function Footer() {
           <div className="flex flex-col gap-2">
             <h3 className="text-lg font-semibold leading-6 text-[#99BDFF] mb-2">Hỗ trợ</h3>
             {supportLinks.map(link => (
-              <a key={link} href="#" className="text-base font-normal leading-6 text-white hover:text-[#99BDFF] transition-colors">
+              <a key={link} href={link === 'Trung tâm trợ giúp' ? '/help-center' : '#'} className="text-base font-normal leading-6 text-white hover:text-[#99BDFF] transition-colors">
                 {link}
               </a>
             ))}

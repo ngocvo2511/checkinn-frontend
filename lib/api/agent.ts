@@ -1,3 +1,4 @@
+import { validArticleId } from './help.ts';
 import type { ItineraryDraft } from '../../types/itinerary.ts';
 import { isItineraryDraft } from './itineraries.ts';
 import { ApiRequestError, bookingFetch, responseError, transportError } from './request-error.ts';
@@ -75,7 +76,20 @@ export interface AgentConversation {
   history?: AgentHistoryEntry[];
   /** The itinerary draft of the conversation; null when there is none, from an older backend, or when it is malformed. */
   itinerary: ItineraryDraft | null;
+  /** Where the words of the answer come from; absent for other answers, from an older backend, or when malformed. */
+  sources?: AgentSource[];
 }
+/** `excerpt` is absent when the answer already is that text; `articleId` is only on a help article. */
+export interface AgentSource { title: string; type: string; excerpt?: string; articleId?: string }
+export function validSources(v: unknown): v is AgentSource[] {
+  return Array.isArray(v) && v.length > 0 && v.length <= 6 && v.every(s => object(s)
+    && typeof s.title === 'string' && s.title.trim().length > 0 && s.title.length <= 300
+    && typeof s.type === 'string' && /^[A-Z][A-Z_]{0,31}$/.test(s.type)
+    && (s.excerpt === undefined || (typeof s.excerpt === 'string' && s.excerpt.length <= 1000))
+    && (s.articleId === undefined || validArticleId(s.articleId)));
+}
+/** The answer is guidance from the help center. */
+export const guidanceShown = (v: AgentConversation | null) => v?.sources?.some(s => s.type === 'HELP') ?? false;
 export interface AgentHistoryEntry { role: 'USER' | 'ASSISTANT'; text: string }
 /** Bounds of a history line: the server keeps at most 8; a request is at most 4096 bytes, an answer is bounded by the 1 MiB state; 16000 characters is far above any template answer. */
 export const MAX_HISTORY_ENTRIES = 8, MAX_HISTORY_TEXT = 16000;
@@ -204,7 +218,8 @@ export function parseConversation(value: unknown): AgentConversation {
     bookings: (value.bookings ?? []) as AgentBookingCard[], pendingWrite: (value.pendingWrite ?? null) as AgentPendingWrite | null,
     writeResult: (value.writeResult ?? null) as AgentWriteResult | null,
     history: validHistory(value.history) ? value.history.map(e => ({ role: e.role, text: e.text })) : undefined,
-    itinerary: isItineraryDraft(value.itinerary) ? { request: value.itinerary.request, plan: value.itinerary.plan } : null };
+    itinerary: isItineraryDraft(value.itinerary) ? { request: value.itinerary.request, plan: value.itinerary.plan } : null,
+    sources: validSources(value.sources) ? value.sources.map(({ title, type, excerpt, articleId }) => ({ title, type, excerpt, articleId })) : undefined };
 }
 export type AgentCommand = { kind: 'messages'; message: string } | { kind: 'selections'; reference: string }
   /** CANCEL_BOOKING: only the server-issued confirmationId of the current pendingWrite (button click, never text). */

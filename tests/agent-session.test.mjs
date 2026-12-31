@@ -123,6 +123,16 @@ test('phase 6A: turn notices separate (b) data, (a) busy and (c) clarification; 
  // Older backend: READ_UNAVAILABLE still gets the (b) notice from its status.
  assert.equal(agentViewNotice(parseConversation(view(1,{status:'READ_UNAVAILABLE',outcome:'UNAVAILABLE',errors:['UNAVAILABLE']}))).kind,'DATA');
 });
+test('an answer from content has no notice that contradicts it; missing data still has one',()=>{
+ const sources=[{title:'Đặt cọc',type:'POLICY',excerpt:'Khách đặt cọc 300.000 đồng.'}];
+ for(const turn of [{status:'NEED_ROOM',outcome:'CLARIFICATION',errors:['SELECTION_REQUIRED']},{status:'MODEL_TIMEOUT',outcome:'UNAVAILABLE',errors:['UNAVAILABLE'],retryable:true}]){
+  assert.notEqual(agentViewNotice(view(1,turn)),null);
+  assert.notEqual(agentViewNotice(view(1,{...turn,sources:[]})),null);
+  assert.equal(agentViewNotice(view(1,{...turn,sources})),null);
+ }
+ assert.equal(agentViewNotice(view(1,{status:'GROUNDED',outcome:'PARTIAL',errors:['TOOL_TIMEOUT'],sources})).kind,'DATA');
+ assert.equal(agentViewNotice(view(1,{status:'READ_UNAVAILABLE',outcome:'UNAVAILABLE',errors:['UNAVAILABLE'],sources})).kind,'DATA');
+});
 test('phase 6A: retryable turn offers Thử lại; nothing is sent until clicked, then exactly once with the current revision',async()=>{
  const calls=[];
  const s=new AgentSession('t',async(t,i,r,c)=>{calls.push({kind:c?.kind||(i?'GET':'CREATE'),revision:r,message:c?.message});

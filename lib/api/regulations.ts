@@ -45,7 +45,11 @@ export const validateRegulation = (regulation: Regulation): ValidationError | nu
     return { field: 'name', message: 'Tên quy định không được để trống' };
   }
 
-  return validateRegulationValue(regulation.value);
+  const valueError = validateRegulationValue(regulation.value);
+  if (valueError || regulation.regulationKey !== 'HOLD_EXPIRY_MINUTES') return valueError;
+  const minutes = regulation.value.trim();
+  return /^\d{1,2}$/.test(minutes) && Number(minutes) >= 5 && Number(minutes) <= 60 ? null
+    : { field: 'value', message: 'Thời gian giữ phòng phải là số nguyên từ 5 đến 60 phút' };
 };
 
 export interface RegulationSnapshot {

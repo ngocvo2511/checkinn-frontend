@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validateRegulationValue,regulationsApi} from '../lib/api/regulations.ts';
+import {validateRegulation,validateRegulationValue,regulationsApi} from '../lib/api/regulations.ts';
 
 test('decimal validation consumes the entire input and keeps existing range policy',()=>{
   for(const value of ['2abc','0x10','NaN','Infinity','-1','1000000'])assert.notEqual(validateRegulationValue(value),null,value);
@@ -49,4 +49,10 @@ test('review reward reports HTTP and network failures',async()=>{
     error=>error.name==='RegulationApiError' && error.status===500));
   await withFetch(async()=>{throw new TypeError('network');},()=>assert.rejects(()=>regulationsApi.getReviewReward(),
     error=>error.name==='RegulationApiError' && error.status===null));
+});
+test('hold time is a whole number of minutes from 5 to 60; other settings keep their rule',()=>{
+  const check=(regulationKey,value)=>validateRegulation({regulationKey,name:'Synthetic',value,active:true,version:1});
+  for(const value of ['5',' 20 ','60'])assert.equal(check('HOLD_EXPIRY_MINUTES',value),null,value);
+  for(const value of ['','4','61','15.5','1e1','-15'])assert.notEqual(check('HOLD_EXPIRY_MINUTES',value),null,value);
+  assert.equal(check('COMMISSION_RATE','0.1'),null);
 });

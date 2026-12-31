@@ -10,6 +10,9 @@ const hotelName = 'Khách sạn Nghỉ Dưỡng Biển Xanh Thiên Đường Ph�
 const reviewer = 'Nguyễn Hoàng Phương Thảo Nguyên Anh';
 const reviewText = 'Phòng rộng rãi, sạch sẽ, nhân viên nhiệt tình và vị trí rất thuận tiện để đi lại quanh trung tâm thành phố.';
 
+const helpArticle = { id: 'cach-huy-phong', group: 'Hủy và hoàn tiền', title: 'Hủy đặt phòng ở đâu và làm thế nào khi đơn đã thanh toán trước qua VNPay?',
+  body: 'Mở trang "Đặt chỗ của tôi", chọn đơn cần hủy rồi xem số tiền được hoàn và hạn hủy miễn phí trước khi bạn xác nhận hủy.' };
+
 const room = { textEncoding: 'PLAIN_V1', id: roomId, hotelId, name: 'Phòng Deluxe giường đôi hướng biển có ban công', description: 'd', isActive: true,
   basePrice: 12500000, totalRooms: 5, amenities: [], mediaAssets: [],
   capacity: { adults: 2, children: 1, bedType: '1 giường đôi cỡ lớn', roomSize: 32, breakfastIncluded: true, breakfastQuantity: 2 } };
@@ -41,6 +44,7 @@ async function setup(page: Page, free = 3) {
       if (u.pathname.endsWith('/hotels/offers/page')) return reply(offerPage(u, offers));
       if (u.pathname === '/api/v1/availability/check') return reply({ available: free > 0, availableRooms: free });
       if (u.pathname.includes('/stats/')) return reply({ hotelId, totalReviews: 3, averageRating: 9.5, averageCleanlinessRating: 9, recentReviews: reviews });
+      if (u.pathname === '/api/hotel/help-articles') return reply({ version: 1, articles: [helpArticle] });
       if (u.pathname.endsWith('/response')) return route.fulfill({ status: 404, headers: cors, json: {} });
       return reply({ items: [], content: [], totalItems: 0, totalElements: 0, totalPages: 0, page: 0, size: 10 });
     }
@@ -123,16 +127,15 @@ for (const width of [360, 390, 640, 768, 820, 1023]) {
       await onScreen(page, page.getByRole('button', { name: 'Chọn phòng' }).first());
     });
 
-    test('the help center menu and content fit', async ({ page }) => {
+    test('the help center articles fit', async ({ page }) => {
       await setup(page);
       await page.goto('/help-center');
-      const heading = page.getByRole('heading', { name: 'Help and feedback' });
-      await onScreen(page, heading);
+      await onScreen(page, page.getByRole('heading', { name: 'Trung tâm trợ giúp', level: 1 }));
+      await onScreen(page, page.getByLabel('Lọc theo tiêu đề'));
+      await onScreen(page, page.getByRole('heading', { name: helpArticle.group }));
+      await page.getByText(helpArticle.title).click();
+      await onScreen(page, page.getByText(helpArticle.body));
       await fitsPage(page);
-      const menu = (await page.locator('aside').boundingBox())!;
-      const title = (await heading.boundingBox())!;
-      if (width < 768) expect(title.y).toBeGreaterThan(menu.y + menu.height);
-      else expect(title.x).toBeGreaterThan(menu.x + menu.width);
     });
 
     test('every accommodation type on the home page is reachable', async ({ page }) => {

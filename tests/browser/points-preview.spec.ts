@@ -35,7 +35,7 @@ for (const outcome of ['SETTLED', 'REVIEW_REQUIRED']) {
     releaseRefresh();
     if (outcome === 'SETTLED') await expect(page.getByRole('status')).toHaveCount(0);
     else await expect(page.getByRole('status')).toContainText('cần được đối soát');
-    await expect(page.getByText('CONFIRMED', { exact: true })).toBeVisible();
+    await expect(page.getByText('Đã xác nhận', { exact: true })).toBeVisible();
   });
 }
 

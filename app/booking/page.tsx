@@ -318,7 +318,7 @@ export default function BookingPage() {
                       <p className="text-xs text-red-600 mt-1">{errors.guestName}</p>
                     )}
                     {!errors.guestName && (
-                      <p className="text-sm font-semibold text-[#686776] mt-1">như trên CMND (không dấu)</p>
+                      <p className="text-sm font-semibold text-[#686776] mt-1">như trên giấy tờ tùy thân (không dấu)</p>
                     )}
                   </div>
 
@@ -578,10 +578,10 @@ Khi nhận phòng, bạn phải mang theo Chứng minh thư. Các tài liệu c�
                         alt="Documents" 
                         className="w-5 h-5 flex-shrink-0 mt-0.5"
                       />
-                      <p className="text-sm font-semibold text-[#0F172A]">Giấy Tờ Bắt Buộc</p>
+                      <p className="text-sm font-semibold text-[#0F172A]">Giấy tờ khi nhận phòng</p>
                     </div>
                     <p className="text-sm text-[#4B5563]">
-                      Khí nhận phòng, bạn cần cung cấp CMND/CCCD. Các tài liệu có thể ở dạng bản mềm.
+                      Khi nhận phòng, bạn nên mang theo giấy tờ tùy thân còn hiệu lực như thẻ căn cước hoặc hộ chiếu và chuẩn bị thông tin đặt phòng để khách sạn đối chiếu. Yêu cầu cụ thể có thể khác nhau tùy khách sạn.
                     </p>
                   </div>
                 </div>
