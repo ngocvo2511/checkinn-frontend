@@ -45,16 +45,29 @@ export class ConversationMemory {
 export function forgetConversation(storage: IdStorage | null) { try { storage?.removeItem(CONVERSATION_STORAGE_KEY); } catch { /* nothing kept */ } }
 export interface AgentSessionOptions { remove?: Remove; memory?: Promise<ConversationMemory | null> | ConversationMemory | null }
 /** User-visible history line for a confirmation action (Vietnamese UI copy). */
-const confirmationLabel = (type: string) => type==='CANCEL_BOOKING' ? 'Xác nhận hủy' : type==='STAY_DATES' ? 'Xác nhận ngày lưu trú' : type==='DESTINATION' ? 'Xác nhận điểm đến' : type==='FILTERS' ? 'Xác nhận bộ lọc' : 'Xác nhận số khách và số phòng';
+const confirmationLabel = (type: string) => type==='CANCEL_BOOKING' ? 'Xác nhận hủy' : type==='CREATE_BOOKING' ? 'Xác nhận đặt phòng' : type==='STAY_DATES' ? 'Xác nhận ngày lưu trú' : type==='DESTINATION' ? 'Xác nhận điểm đến' : type==='FILTERS' ? 'Xác nhận bộ lọc' : 'Xác nhận số khách và số phòng';
 /** Button and history copy for a typed READ (Vietnamese UI copy). */
 export const READ_LABELS: Record<ReadType,string> = { CANCELLATION_POLICY:'Xem chính sách hủy chung', HOTEL_DETAIL:'Chi tiết', ROOMS:'Xem phòng', ROOM_DETAIL:'Chi tiết phòng', REVIEWS:'Xem đánh giá', AVAILABILITY:'Kiểm tra còn phòng',
-  MY_BOOKINGS:'Đơn của tôi', BOOKING_DETAIL:'Chi tiết đơn', CANCEL_PREVIEW:'Hủy đơn này' };
+  MY_BOOKINGS:'Đơn của tôi', BOOKING_DETAIL:'Chi tiết đơn', CANCEL_PREVIEW:'Hủy đơn này', BOOKING_PREVIEW:'Đặt trong chat' };
 /** (a) the assistant is busy or temporarily failing; the user may press "Thử lại". */
 export const AGENT_BUSY_MESSAGE = 'Trợ lý đang bận hoặc tạm thời gặp sự cố. Hãy đợi một chút rồi bấm "Thử lại"; tin nhắn chưa được gửi lại.';
 /** The assistant is switched off: not a transient fault, so no retry is offered. */
 export const AGENT_DISABLED_MESSAGE = 'Trợ lý hiện đang tắt. Bạn vẫn có thể tự tìm kiếm khách sạn trên trang.';
 /** A cancel confirmation whose outcome is unknown: never resent automatically; the state is reloaded instead. */
 export const CANCEL_UNCERTAIN_MESSAGE = 'Chưa xác định được kết quả hủy. Đừng bấm lại: trạng thái đang được tải lại; hãy kiểm tra trang Lịch sử đặt phòng trước khi thử lại.';
+/** The answer to a booking confirmation was lost: nothing is sent again; the state is reloaded instead. */
+export const CREATE_UNCERTAIN_MESSAGE = 'Mình chưa biết đơn đã được tạo hay chưa. Bạn xem Đơn của tôi trước khi đặt lại; không có yêu cầu nào được tự gửi lại.';
+export const CREATE_REFUSED_MESSAGE = 'Chưa gửi yêu cầu đặt phòng: thông tin liên hệ chưa đúng dạng. Bạn kiểm tra lại họ tên, điện thoại và email.';
+export const CREATE_DISABLED_MESSAGE = 'Trợ lý hiện chưa đặt phòng trong chat được. Bạn dùng nút "Đặt phòng này" để đặt trên trang.';
+export const PREVIEW_EXPIRED_MESSAGE = 'Thẻ phòng này đã quá 10 phút hoặc không còn đúng với yêu cầu hiện tại. Bạn kiểm tra phòng trống lại rồi đặt.';
+/** Booking commands: what the general error copy would say wrongly (it speaks of cancelling, or of an unknown result). */
+const createErrorMessage = (command: AgentCommand, error: unknown): string | null => {
+  const confirms=command.kind==='confirmations' && command.pending.confirmationType==='CREATE_BOOKING';
+  if (!(error instanceof ApiRequestError) || !(confirms || (command.kind==='reads' && command.readType==='BOOKING_PREVIEW'))) return null;
+  if (error.code==='WRITE_DISABLED') return CREATE_DISABLED_MESSAGE;
+  if (!confirms) return error.code==='SELECTION_NOT_ADMITTED' ? PREVIEW_EXPIRED_MESSAGE : null;
+  return error.status===400 ? CREATE_REFUSED_MESSAGE : error.status===0 || error.status>=500 ? CREATE_UNCERTAIN_MESSAGE : null;
+};
 export const SIGNED_OUT_MESSAGE = 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
 export const WRITE_DISABLED_MESSAGE = 'Trợ lý hiện chưa hỗ trợ hủy đơn. Bạn có thể hủy ở trang Lịch sử đặt phòng.';
 export const CONVERSATION_LIMIT_MESSAGE = 'Bạn đang có quá nhiều cuộc trò chuyện mở. Hãy dùng "Cuộc trò chuyện mới" ở cuộc trò chuyện đang mở, hoặc chờ khoảng 30 phút để các cuộc cũ tự đóng.';
@@ -206,14 +219,19 @@ export class AgentSession {
     if (command.kind==='reads' && BOOKING_READS.includes(command.readType)) {
       const action=command.readType==='CANCEL_PREVIEW' ? 'CANCEL' : 'DETAIL';
       if (!(view.bookings ?? []).some(b=>b.reference===command.reference && b.actions.includes(action))) return false;
+    } else if (command.kind==='reads' && command.readType==='BOOKING_PREVIEW') {
+      if (!view.results.some(c=>!!command.reference && c.previewReference===command.reference)) return false;
     } else if (command.kind==='reads' && command.readType==='MY_BOOKINGS') {
       if (command.reference) return false;
     } else if (command.kind==='reads' && (command.reference ? command.readType==='CANCELLATION_POLICY' || !view.results.some(c=>c.reference===command.reference)
       : command.readType!=='CANCELLATION_POLICY' && view.selection===null)) return false;
-    // A cancellation is confirmed only with the confirmationId of the current, confirmable server card.
-    if (command.kind==='confirmations' && command.pending.confirmationType==='CANCEL_BOOKING') {
-      const pending=command.pending;
-      if (!(view.pendingWrite?.confirmable && view.pendingWrite.confirmationId===pending.confirmationId && view.requiredActions.includes('CONFIRM_CANCEL_BOOKING'))) return false;
+    // A write is confirmed only with the confirmationId of the current, confirmable server card of the same type.
+    if (command.kind==='confirmations' && (command.pending.confirmationType==='CANCEL_BOOKING' || command.pending.confirmationType==='CREATE_BOOKING')) {
+      const pending=command.pending, card=view.pendingWrite;
+      if (!(card?.confirmable && card.confirmationType===pending.confirmationType && card.confirmationId===pending.confirmationId
+        && view.requiredActions.includes(`CONFIRM_${pending.confirmationType}`))) return false;
+      if (pending.confirmationType==='CREATE_BOOKING' && !(card.confirmationType==='CREATE_BOOKING'
+        && card.booking.cancellationPolicyVersion===pending.acceptedCancellationPolicyVersion)) return false;
     } else if (command.kind==='confirmations' && ![view.pendingConfirmation,...(view.pendingProposals ?? [])].some(p=>p!==null && JSON.stringify(command.pending)===JSON.stringify(p))) return false;
     if (command.kind==='messages' && (!command.message.trim() || new TextEncoder().encode(command.message).length>4096)) return false;
     const n=++this.sequence;
@@ -230,6 +248,8 @@ export class AgentSession {
         await this.failure(error,n,true,command.kind==='messages' ? command.message : null);
         const unknown=error instanceof ApiRequestError && (error.status===0 || error.status>=500);
         if(command.kind==='confirmations' && command.pending.confirmationType==='CANCEL_BOOKING' && unknown && this.current(n)) this.set({error:CANCEL_UNCERTAIN_MESSAGE});
+        const message=createErrorMessage(command,error);
+        if(message && this.current(n) && !this.state.denied && !this.state.expired) this.set({error:message});
       }
     }
     finally { if(this.current(n)) this.set({busy:false}); }
