@@ -9,10 +9,10 @@ test('the page font comes from this site and covers Vietnamese',async ({page}) =
     return url.port==='8080'?route.fulfill({headers:cors,json:[]}):route.abort();
   });
   await page.goto('/booking/payment/return');
-  // Next adds "... Fallback" faces over a font of the machine (sizes only); they are no files of this site.
+  // Next adds "... Fallback" faces over a font of the machine (sizes only); they are no files of this site, and loading one fails where that font is missing.
   // Every weight draws both plain and Vietnamese letters: a family whose files do not hold a letter would load nothing for it.
   const loaded=await page.evaluate(async () => {
-    const families=getComputedStyle(document.body).fontFamily;
+    const families=getComputedStyle(document.body).fontFamily.split(',').filter(f=>!/fallback/i.test(f)).join(',');
     for(const weight of [400,500,600])await document.fonts.load(`${weight} 16px ${families}`,'Đặt phòng ngay, ưu đãi lớn');
     return [...document.fonts].filter(f=>f.status==='loaded' && !/fallback/i.test(f.family)).map(f=>`${/vietnamese/i.test(f.family)?'vietnamese':'latin'} ${f.weight}`).sort();
   });
