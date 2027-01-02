@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {hotelApi} from '../lib/api/hotels.ts';
 import {ReadApiError} from '../lib/api/read-request.ts';
-import {TextSearchUnavailableError,parseTextQuery,patchTextQuery,searchOffersByText} from '../lib/search/text-query.ts';
+import {TextSearchUnavailableError,declinesNamedCity,parseTextQuery,patchDeclineNamedCity,patchTextQuery,searchOffersByText} from '../lib/search/text-query.ts';
 
 const row=(id,rank)=>({hotel:{id,name:`Hotel ${id}`,isActive:true,approvedStatus:'APPROVED',roomTypes:[]},
  offer:{roomTypeId:'room',quantity:1,unitPrice:200000,totalPerNight:200000,availableRooms:null,checkIn:null,checkOut:null,checkedAt:null},
@@ -18,12 +18,27 @@ test('a description is sent with the filters, without destination and without so
   assert.deepEqual(page.content.map(h=>h.id),['a','b']);assert.equal(page.sort,'RELEVANCE');
  });
 });
+test('cities read from the description are reported, and can be declined',async()=>{
+ const sent=[];
+ await mocked(async url=>{const p=new URL(url).searchParams;sent.push(p.get('detectDestination'));
+  return Response.json(p.get('detectDestination')==='false'?answer:{...answer,search:{...answer.search,destinations:['Huế']}});},async()=>{
+  const ask=anyCity=>searchOffersByText(p=>hotelApi.searchHotelOfferPage(p),{page:1,size:2},'yên tĩnh ở Huế',false,anyCity);
+  assert.deepEqual((await ask(false)).page.destinations,['Huế']);assert.deepEqual((await ask(true)).page.destinations,[]);
+ });
+ assert.deepEqual(sent,[null,'false']);
+});
+test('declining the named city lasts until the description changes',()=>{
+ const original=new URLSearchParams('q=y%C3%AAn+t%C4%A9nh&page=2&maxPrice=5');
+ const declined=patchDeclineNamedCity(original);
+ assert.equal(declinesNamedCity(original),false);assert.equal(declinesNamedCity(declined),true);assert.equal(declined.has('page'),false);assert.equal(declined.get('maxPrice'),'5');
+ assert.equal(declinesNamedCity(patchTextQuery(declined,'gần biển')),false);
+});
 test('a normal search never sends q',async()=>{
  await mocked(async url=>{assert.equal(new URL(url).searchParams.has('q'),false);return Response.json({...answer,sort:'DEFAULT',search:undefined});},
   async()=>{await hotelApi.searchHotelOfferPage({cityName:'x',q:'',page:1,size:2});});
 });
 test('answers that are not a ranked text result are rejected',async()=>{
- for(const value of [{...answer,sort:'DEFAULT'},{...answer,search:undefined},{...answer,search:null},{...answer,search:{}},
+ for(const value of [{...answer,sort:'DEFAULT'},{...answer,search:undefined},{...answer,search:null},{...answer,search:{}},{...answer,search:{...answer.search,destinations:'Huế'}},{...answer,search:{...answer.search,destinations:[1]}},
   {...answer,content:[row('a',4),row('b',3)]},{...answer,content:[row('a',1),row('b',2)]},{...answer,content:[{...row('a',3),match:undefined},row('b',4)]}])
   await mocked(async()=>Response.json(value),async()=>{await assert.rejects(hotelApi.searchHotelOfferPage({q:'yên tĩnh',page:1,size:2}),e=>e.code==='INVALID_RESPONSE');});
 });

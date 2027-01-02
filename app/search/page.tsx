@@ -11,7 +11,7 @@ import { hotelApi, Hotel as ApiHotel } from "@/lib/api/hotels";
 import { amenityTitles, guestReviewFacts } from "@/lib/search/hotel-facts";
 import { PAST_DATE_MESSAGE, isPastDay } from "@/lib/booking/bookable-date";
 import { parseSearchFilters, patchSearchFilters, parseSearchPaging, patchSearchPaging, type SearchPaging, type SearchFilterValues } from "@/lib/search/criteria";
-import { TEXT_SEARCH_ENABLED, TextSearchUnavailableError, parseTextQuery, patchTextQuery, searchOffersByText } from "@/lib/search/text-query";
+import { TEXT_SEARCH_ENABLED, TextSearchUnavailableError, declinesNamedCity, parseTextQuery, patchDeclineNamedCity, patchTextQuery, searchOffersByText } from "@/lib/search/text-query";
 import { TextSearchBox } from "@/components/TextSearchBox";
 import { CustomerOnlyRoute } from "@/components/CustomerOnlyRoute";
 
@@ -47,6 +47,7 @@ export default function SearchPage() {
   const [retry, setRetry] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [textIgnored, setTextIgnored] = useState(false);
+  const [namedCities, setNamedCities] = useState<string[]>([]);
   const [headerVisible, setHeaderVisible] = useState(true);
   const [lastScrollY, setLastScrollY] = useState(0);
 
@@ -146,6 +147,7 @@ export default function SearchPage() {
       // Handle city/location search - show list of hotels
       const hasDestination = Boolean(cityId || provinceId || (cityName && cityName !== "Destination"));
       setTextIgnored(false);
+      setNamedCities([]);
       if (!hasDestination && !textQuery) {
         setHotels([]);setTotalResults(0);setTotalPages(0);setAvailableAmenities([]);
         setLoading(false);
@@ -165,7 +167,7 @@ export default function SearchPage() {
             minPrice: priceRange[0],
           maxPrice: priceRange[1],
           ...pageOptions,starRatings:selectedStarRatings,guestRatings:selectedGuestRatings,amenities:selectedAmenities,
-        }, textQuery, hasDestination);
+        }, textQuery, hasDestination, declinesNamedCity(new URLSearchParams(query)));
         const apiHotels=pageResult.content;
 
         // Prices and dated inventory belong to the same server-selected room offer.
@@ -216,6 +218,7 @@ export default function SearchPage() {
         if (!current) return;
         setHotels(transformedHotels);
         setTextIgnored(!textApplied);
+        setNamedCities(pageResult.destinations);
         setTotalResults(pageResult.totalElements);setTotalPages(pageResult.totalPages);setAvailableAmenities(pageResult.availableAmenities);
       } catch (err: unknown) {
         if (!current) return;
@@ -248,6 +251,10 @@ export default function SearchPage() {
   const handleTextSearch = (text: string) => {
     const next = patchTextQuery(new URLSearchParams(searchParams.toString()), text);
     router.push(`/search?${next}`, {scroll:false});
+  };
+
+  const handleSearchEveryCity = () => {
+    router.push(`/search?${patchDeclineNamedCity(new URLSearchParams(searchParams.toString()))}`, {scroll:false});
   };
 
   const handlePagingChange=(patch:Partial<SearchPaging>)=>{
@@ -345,6 +352,10 @@ export default function SearchPage() {
                   <option value="RATING_DESC">Đánh giá: Cao nhất</option>
                 </select>}
               </div>}
+              {!loading && !resultError && namedCities.length > 0 && <p role="status" data-testid="named-city-note" className="mb-4 rounded-lg bg-[#EFF5FF] px-4 py-3 text-sm text-[#2B3037]">
+                Đang tìm ở <strong>{namedCities.join(", ")}</strong> theo mô tả của bạn.{" "}
+                <button type="button" className="text-[#0057FF] underline" onClick={handleSearchEveryCity}>Tìm ở mọi nơi</button>
+              </p>}
               {!loading && !resultError && textQuery && hotels.length > 0 && <p role="status" data-testid="text-search-note"
                 className={`mb-4 rounded-lg px-4 py-3 text-sm ${textIgnored ? "bg-amber-50 text-amber-900" : "bg-[#F5F7FA] text-[#5B6472]"}`}>
                 {textIgnored ? "Chưa áp dụng được mô tả của bạn. Đây là kết quả thông thường tại điểm đến đã chọn."
