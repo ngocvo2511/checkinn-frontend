@@ -170,6 +170,29 @@ test('16 phase 8: Đơn của tôi → Hủy đơn này → one confirmed CANCEL
  // No raw booking ID is ever shown or sent.
  expect(JSON.stringify(bodies)).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
 });
+for(const width of [375,1280])test(`greeting and cancellation cards name the refund only where there is one (${width} px)`,async({page})=>{
+ const outcomes=['CANCELLABLE_NO_CHARGE','CANCELLABLE_FULL_REFUND_REQUEST'];let revision=0,previews=0;
+ await setup(page,(path,body)=>{
+  const b=body as {readType?:string}|null;
+  if(path.endsWith('/reads') && b?.readType==='MY_BOOKINGS')return {body:{...initial,revision:++revision,status:'MY_BOOKINGS',outcome:'COMPLETE',message:'Đơn của bạn',bookings:[myBooking]}};
+  if(path.endsWith('/reads')){const outcome=outcomes[previews++];
+   return {body:{...initial,revision:++revision,status:'NEED_CONFIRMATION',outcome:'COMPLETE',message:'Bạn xác nhận hủy đơn này?',pendingWrite:{...cancelCard,outcome,refundAmount:outcome==='CANCELLABLE_NO_CHARGE'?undefined:1600000},requiredActions:['CONFIRM_CANCEL_BOOKING']}};}
+  return {body:initial};
+ });
+ await page.setViewportSize({width,height:740});await open(page);
+ await expect(page.getByText('Trợ lý chỉ đặt phòng hoặc hủy đơn khi bạn bấm nút xác nhận trên thẻ, và không tự thanh toán. Hoàn tiền do quản trị viên xử lý.',{exact:true})).toBeVisible();
+ await page.screenshot({path:`test-results/agent/greeting-${width}.png`});
+ const card=page.getByTestId('agent-cancel-card').last(),refund='Hoàn tiền do quản trị viên xử lý sau khi hủy.';
+ for(const free of [true,false]){
+  await page.getByRole('button',{name:'Đơn của tôi',exact:true}).last().click();
+  await page.getByRole('button',{name:'Hủy đơn này',exact:true}).last().click();
+  await expect(card.getByRole('button',{name:'Xác nhận hủy',exact:true})).toBeEnabled();
+  if(free){await expect(card).toContainText('không phát sinh hoàn tiền');await expect(card).not.toContainText(refund);}
+  else await expect(card).toContainText(refund);
+  await page.screenshot({path:`test-results/agent/cancel-${free?'free':'refund'}-${width}.png`});
+ }
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+});
 test('17 phase 8: unconfirmable preview offers no button; WRITE_DISABLED keeps the chat; lost cancel response reloads, never resends',async({page})=>{
  let revision=0,confirmations=0,gets=0;let mode:'review'|'disabled'|'timeout'='review';
  await setup(page,(path,body,method)=>{
