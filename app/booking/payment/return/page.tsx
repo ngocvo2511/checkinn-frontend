@@ -103,7 +103,7 @@ export default function VnPayReturnPage() {
               {paidAt && (
                 <div className="flex items-center justify-between">
                   <span className="text-[#6B7280]">Thời gian thanh toán</span>
-                  <span className="font-semibold text-[#0F172A]">{new Date(paidAt).toLocaleString("vi-VN")}</span>
+                  <span className="font-semibold text-[#0F172A]">{new Date(paidAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</span>
                 </div>
               )}
             </div>

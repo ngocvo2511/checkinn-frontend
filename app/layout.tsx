@@ -1,16 +1,10 @@
 import "./datepicker.css";
 import "./otp-input.css";
 import type { Metadata } from "next";
-import { Roboto } from "next/font/google";
+import { robotoVariables } from "./fonts/roboto";
 import "./globals.css";
 import Providers from "./providers";
 import LogoutError from "@/components/LogoutError";
-
-const roboto = Roboto({
-  variable: "--font-roboto",
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-});
 
 export const metadata: Metadata = {
   title: "Tripto - Help Center",
@@ -24,7 +18,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${roboto.variable} antialiased`} suppressHydrationWarning>
+      <body className={`${robotoVariables} antialiased`} suppressHydrationWarning>
         <Providers>{children}<LogoutError /></Providers>
       </body>
     </html>

@@ -37,3 +37,23 @@ for (const next of ['V1_CONFIRMED','V1_REVIEW_REQUIRED','ERROR']) {
     expect(bookingReads).toBeGreaterThanOrEqual(2);expect(callbackReads).toBe(1);expect(mutations).toBe(0);
   });
 }
+// booking-service sends Vietnam time with its offset; the page shows Vietnam time wherever the browser is.
+for (const timezoneId of ['UTC','America/Los_Angeles','Asia/Ho_Chi_Minh']) {
+  test.describe(`browser in ${timezoneId}`,() => {
+    test.use({timezoneId});
+    test('payment time is shown in Vietnam time',async ({page}) => {
+      await page.route('**/*',async route => {
+        const url=new URL(route.request().url());
+        if(url.port==='8080') {
+          if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
+          if(url.pathname==='/api/payments/vnpay/return')return route.fulfill({headers:cors,json:{id:'synthetic-payment',bookingId:id,amount:1000000,method:'VNPAY',status:'COMPLETED',vnpayResponseCode:'00',paidAt:'2027-01-02T01:30:00+07:00'}});
+          return route.fulfill({headers:cors,json:[]});
+        }
+        if(url.origin!=='http://127.0.0.1:3300')return route.abort();
+        if(url.pathname==='/api/auth/session')return route.fulfill({json:null});return route.continue();
+      });
+      await page.goto('/booking/payment/return?vnp_TxnRef=synthetic-order&vnp_SecureHash=synthetic-test');
+      await expect(page.getByText('01:30:00 2/1/2027',{exact:true})).toBeVisible();
+    });
+  });
+}
