@@ -1,6 +1,7 @@
 "use client";
 
 import { sanitizePhoneInput, toE164Phone } from "@/lib/booking/contact-phone";
+import { validateEmail, validateName, validatePhone } from "@/lib/booking/contact-validation";
 import { errorMessage } from '@/lib/error-message';
 
 import Link from "next/link";
@@ -130,42 +131,6 @@ export default function BookingPage() {
     if (!loyaltyPoints) return 0;
     return Math.max(0, Math.min(Number.MAX_SAFE_INTEGER, Math.trunc(loyaltyPoints.availablePoints)));
   }, [loyaltyPoints]);
-
-  // Validation functions
-  const validateName = (value: string) => {
-    if (!value.trim()) {
-      return "Họ tên là phần bắt buộc";
-    }
-    if (value.trim().length < 2) {
-      return "Họ tên tối thiểu là 2";
-    }
-    const nameRegex = /^[a-zA-Z\s]+$/;
-    if (!nameRegex.test(value.trim())) {
-      return "Rất tiếc, vui lòng chỉ nhập chữ (a-z)";
-    }
-    return "";
-  };
-
-  const validateEmail = (value: string) => {
-    if (!value.trim()) {
-      return "Email là phần bắt buộc";
-    }
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(value.trim())) {
-      return "Email không hợp lệ";
-    }
-    return "";
-  };
-
-  const validatePhone = (value: string) => {
-    if (!value.trim()) {
-      return "Điện thoại là phần bắt buộc";
-    }
-    if (!toE164Phone(value)) {
-      return "Số điện thoại không hợp lệ (ví dụ 912345678 hoặc +84912345678)";
-    }
-    return "";
-  };
 
   const handlePhoneChange = (value: string) => {
     setGuestPhone(sanitizePhoneInput(value));

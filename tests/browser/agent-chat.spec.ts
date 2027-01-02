@@ -348,3 +348,82 @@ test('guidance replaces the refusal line and links to its article; sources are p
  await expect(page.getByText('<b>Nhận</b> thú cưng.',{exact:true})).toBeVisible();
  await send(page,'câu nữa');await expect(page.getByText('Vẫn trả lời.',{exact:true})).toBeVisible();await expect(page.getByRole('list',{name:'Nguồn'})).toHaveCount(2);
 });
+// Booking from a card (intercepted backend, not full-stack).
+const createCard=(confirmationId:string)=>({confirmationType:'CREATE_BOOKING',confirmationId,confirmable:true,hotelName:'Khách sạn tổng hợp',roomName:'Phòng tổng hợp',checkIn:'2026-12-25',checkOut:'2026-12-27',outcome:'READY',currency:'VND',expiresAt:'2026-12-20T05:10:00Z',
+ booking:{adults:2,children:0,rooms:1,nights:2,unitPrice:800000,totalAmount:1600000,cancellationPolicyVersion:'STANDARD_24H_V1',checkInTime:'14:00',timeZone:'Asia/Ho_Chi_Minh',freeCancellationHours:24,existingBooking:'OVERLAP'}});
+const offerCard=(chat:boolean)=>({type:'AVAILABILITY',source:'AVAILABILITY_CHECK',available:true,availableRooms:3,availabilityScope:'CHECKED_AT_READ_TIME_NOT_HELD',checkIn:'2026-12-25',checkOut:'2026-12-27',
+ bookingLink:{path:'/booking',params:{hotelId:'11111111-1111-4111-8111-111111111111',hotelName:'Khách sạn tổng hợp',roomId:'22222222-2222-4222-8222-222222222222',roomName:'Phòng tổng hợp',roomPrice:'800000.00',checkIn:'2026-12-25',checkOut:'2026-12-27',adults:'2',children:'0',rooms:'1',quantity:'1'}},...(chat?{previewReference:'ref_'+'p'.repeat(32)}:{})});
+const need=(revision:number,confirmationId:string,more={})=>({...initial,revision,status:'NEED_CONFIRMATION',outcome:'CLARIFICATION',message:'Thẻ đặt phòng',pendingWrite:createCard(confirmationId),requiredActions:['CONFIRM_CREATE_BOOKING'],...more});
+const cfOne='cf_'+'1'.repeat(22),cfTwo='cf_'+'2'.repeat(22),newBooking='0d0d0d0d-0000-4000-8000-000000000001';
+async function profile(page:Page,reply:{status?:number;json:object}){await page.route('**/api/user/profile',route=>route.request().method()==='OPTIONS'?route.fulfill({status:204,headers:cors}):route.fulfill({headers:cors,...reply}));}
+test('booking card: prefilled contact, refused while invalid, one POST, kept after UNKNOWN, then the payment page',async({page})=>{
+ const sent:Record<string,unknown>[]=[];
+ await setup(page,(path,body)=>{
+  if(path.endsWith('/messages'))return {body:{...initial,revision:1,status:'GROUNDED',outcome:'ANSWER',message:'Còn phòng',results:[offerCard(true)]}};
+  if(path.endsWith('/reads'))return {body:need(2,cfOne)};
+  if(path.endsWith('/confirmations')){sent.push(body!);return sent.length===1
+   ?{delay:400,body:need(3,cfTwo,{outcome:'COMPLETE',message:'Mình chưa biết đơn đã được tạo hay chưa.',suggestedReads:['MY_BOOKINGS'],writeResult:{confirmationType:'CREATE_BOOKING',confirmationId:cfOne,outcome:'UNKNOWN',refundRequested:false,replayed:false}})}
+   :{body:{...initial,revision:4,status:'WRITE_RESULT',outcome:'COMPLETE',message:'Đã tạo đơn',writeResult:{confirmationType:'CREATE_BOOKING',confirmationId:cfTwo,outcome:'CREATED',refundRequested:false,replayed:false,holdExpiresAt:'2026-12-20T05:15:00Z',paymentLink:{path:'/booking/payment',params:{bookingId:newBooking}}}}};}
+  return {body:initial};
+ });
+ await profile(page,{json:{fullName:'Đặng Thị Ánh',email:'sentinel@example.test',phone:'0912345678'}});
+ await page.setViewportSize({width:375,height:740});
+ await open(page);await send(page,'Còn phòng không?');
+ await expect(page.getByRole('link',{name:'Đặt phòng này',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Đặt trong chat',exact:true}).click();
+ const form=page.getByRole('form',{name:'Thông tin liên hệ đặt phòng'}),confirm=form.getByRole('button',{name:'Xác nhận đặt phòng',exact:true});
+ const name=form.getByLabel('Họ tên (không dấu)'),phone=form.getByLabel('Điện thoại di động'),email=form.getByLabel('Email'),consent=form.getByRole('checkbox');
+ await expect(name).toHaveValue('Dang Thi Anh');await expect(phone).toHaveValue('0912345678');await expect(email).toHaveValue('sentinel@example.test');await expect(consent).not.toBeChecked();
+ const cardBox=page.getByTestId('agent-create-card').last();
+ await expect(cardBox).toContainText('Tổng tiền: 1.600.000');await expect(cardBox).toContainText('Bạn đã có một đơn ở khách sạn này trong những ngày đó.');
+ await expect(form).toContainText('Bấm xác nhận sẽ tạo đơn và giữ phòng. Bạn chọn cách thanh toán ở bước sau.');
+ // No consent, then a wrong phone: nothing is sent, the field is focused and its error is announced.
+ await confirm.click();await expect(consent).toBeFocused();await expect(form.getByRole('alert')).toHaveText('Vui lòng đọc và đồng ý chính sách hủy/hoàn tiền trước khi đặt phòng.');
+ await consent.focus();await page.keyboard.press('Space');await expect(consent).toBeChecked();
+ await phone.fill('123');await confirm.click();await expect(phone).toBeFocused();await expect(phone).toHaveAttribute('aria-invalid','true');
+ await expect(form.getByRole('alert')).toContainText('Số điện thoại không hợp lệ');expect(sent).toHaveLength(0);
+ await phone.fill('0987 654 321');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+ await page.screenshot({path:'test-results/agent/create-card-375.png'});
+ await confirm.dblclick();
+ await expect(page.getByText('Mình chưa biết đơn đã được tạo hay chưa.',{exact:true})).toBeVisible();expect(sent).toHaveLength(1);
+ // The card issued again keeps what was typed; the earlier card has no form left.
+ await expect(page.getByRole('form',{name:'Thông tin liên hệ đặt phòng'})).toHaveCount(1);await expect(phone).toHaveValue('0987654321');await expect(consent).toBeChecked();
+ await expect(page.getByRole('log').getByRole('button',{name:'Đơn của tôi',exact:true})).toBeVisible();
+ await confirm.click();
+ const pay=page.getByRole('link',{name:'Chọn cách thanh toán',exact:true});
+ await expect(pay).toHaveAttribute('href',`/booking/payment?bookingId=${newBooking}`);
+ expect(sent).toHaveLength(2);
+ expect(sent[0]).toEqual({expectedRevision:2,confirmationType:'CREATE_BOOKING',confirmationId:cfOne,contact:{name:'Dang Thi Anh',email:'sentinel@example.test',phone:'+84987654321'},acceptedCancellationPolicyVersion:'STANDARD_24H_V1'});
+ expect(sent[1].contact).toEqual(sent[0].contact);expect(sent[1].confirmationId).toBe(cfTwo);
+ const stored=await page.evaluate(()=>JSON.stringify([{...localStorage},{...sessionStorage},location.href]));
+ for(const secret of ['Dang Thi','sentinel@example.test','987654321'])expect(stored).not.toContain(secret);
+ await expect(page.getByRole('log')).not.toContainText('987654321');
+});
+test('booking card: a lost answer reloads once and keeps the form; closing asks about this card and forgets the contact',async({page})=>{
+ let posts=0,gets=0;
+ await setup(page,(path,_body,method)=>{
+  if(method==='DELETE')return {status:204};
+  if(method==='GET'){gets++;return {body:{...need(3,cfTwo),status:'SNAPSHOT',message:null}};}
+  if(path.endsWith('/confirmations')){posts++;return {status:504,body:{code:'DEPENDENCY_TIMEOUT'}};}
+  return {body:path.endsWith('/messages')?need(1,cfOne):initial};
+ });
+ await profile(page,{status:503,json:{}});
+ await open(page);await send(page,'x');
+ const form=page.getByRole('form',{name:'Thông tin liên hệ đặt phòng'}),name=form.getByLabel('Họ tên (không dấu)');
+ await expect(name).toHaveValue('');
+ await name.fill('Tran Van Be');await form.getByLabel('Điện thoại di động').fill('912345678');await form.getByLabel('Email').fill('be@example.test');await form.getByRole('checkbox').check();
+ // Minimizing keeps the form.
+ await name.press('Escape');await expect(page.getByRole('dialog')).toHaveCount(0);await open(page);await expect(name).toHaveValue('Tran Van Be');
+ await name.press('Enter');
+ await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Mình chưa biết đơn đã được tạo hay chưa');
+ await page.waitForTimeout(500);expect(posts).toBe(1);expect(gets).toBe(1);
+ await expect(form).toHaveCount(1);await expect(name).toHaveValue('Tran Van Be');
+ const fresh=page.getByRole('button',{name:'Cuộc trò chuyện mới',exact:true});
+ page.once('dialog',d=>{expect(d.message()).toBe('Thẻ đặt phòng đang chờ sẽ bị bỏ. Tiếp tục?');void d.accept();});await fresh.click();
+ await expect(form).toHaveCount(0);await send(page,'y');await expect(name).toHaveValue('');
+});
+test('booking card: without a preview reference there is no button, and the booking page link stays',async({page})=>{
+ await setup(page,path=>({body:path.endsWith('/messages')?{...initial,revision:1,status:'GROUNDED',outcome:'ANSWER',message:'Còn phòng',results:[offerCard(false)]}:initial}));
+ await open(page);await send(page);await expect(page.getByRole('link',{name:'Đặt phòng này',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Đặt trong chat'})).toHaveCount(0);
+});

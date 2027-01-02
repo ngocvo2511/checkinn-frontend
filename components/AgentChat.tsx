@@ -4,11 +4,15 @@ import { bookingStatusLabel } from '@/lib/booking/status-label';
 import Link from 'next/link';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { MessageCircle, Minus, Send, X } from 'lucide-react';
+import AgentBookingForm, { type BookingFormState } from '@/components/AgentBookingForm';
 import AgentItineraryCard, { OpenItinerary } from '@/components/AgentItineraryCard';
 import { useAuth } from '@/hooks/useAuth';
 import { AgentSession, ConversationMemory, READ_LABELS, SIGNED_OUT_MESSAGE, accountKey, agentViewNotice, forgetConversation } from '@/lib/agent-session';
 import { articleHref } from '@/lib/api/help';
-import { agentRequest, bookingLinkHref, guidanceShown, statedPreferences, type AgentBookingCard, type AgentCard, type AgentCommand, type AgentConversation, type AgentPendingWrite, type AgentSource, type ReadType } from '@/lib/api/agent';
+import { agentRequest, bookingLinkHref, guidanceShown, paymentLinkHref, statedPreferences, type AgentBookingCard, type AgentCancelWrite, type AgentCard, type AgentCommand, type AgentConversation, type AgentSource, type BookingContact, type CreateBookingConfirmation, type ReadType } from '@/lib/api/agent';
+import { userApi } from '@/lib/api/users';
+import { sanitizePhoneInput } from '@/lib/booking/contact-phone';
+import { withoutAccents } from '@/lib/booking/contact-validation';
 
 const disclosures: Record<string,string> = {
   READ_ONLY_NO_BOOKING_OR_HOLD:'Thông tin chỉ để tham khảo; chưa giữ phòng hoặc đặt chỗ.',
@@ -65,6 +69,7 @@ function ResultCard({card,active,select,read,availability}:{card:AgentCard;activ
     {card.reference && <button type="button" disabled={!active} onClick={()=>select(card.reference!)} className="mt-2 rounded-lg bg-blue-50 px-3 py-2 font-medium text-[#0057FF] disabled:opacity-40">{card.type==='ROOM' ? 'Chọn phòng' : 'Chọn khách sạn'}</button>}
     {card.reference && ['HOTEL','ROOM'].includes(card.type) && <ReadButtons types={cardReads(card,availability)} active={active} read={read} reference={card.reference}/>}
     {card.bookingLink && <><Link href={bookingLinkHref(card.bookingLink)} className="mt-2 inline-block rounded-lg bg-[#0057FF] px-3 py-2 font-medium text-white">Đặt phòng này</Link>
+      {card.previewReference && <button type="button" disabled={!active} onClick={()=>read('BOOKING_PREVIEW',card.previewReference)} className="ml-2 mt-2 rounded-lg border border-[#0057FF] px-3 py-2 font-medium text-[#0057FF] disabled:opacity-40">{READ_LABELS.BOOKING_PREVIEW}</button>}
       <p className="mt-1 text-xs text-slate-600">Mở trang đặt phòng với thông tin đã kiểm tra; giá và phòng trống được kiểm tra lại khi bạn đặt. Trợ lý không tự đặt phòng.</p></>}
   </article>;
 }
@@ -84,7 +89,7 @@ function BookingCardView({booking,active,read}:{booking:AgentBookingCard;active:
   </article>;
 }
 /** Server-issued cancellation card. "Xác nhận hủy" is the only path to the cancel; it is locked while any request runs. */
-function PendingWriteCard({pending,active,confirm}:{pending:AgentPendingWrite;active:boolean;confirm:(id:string)=>void}) {
+function PendingWriteCard({pending,active,confirm}:{pending:AgentCancelWrite;active:boolean;confirm:(id:string)=>void}) {
   return <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm" data-testid="agent-cancel-card">
     <p className="font-semibold">Hủy đơn{pending.hotelName ? `: ${pending.hotelName}` : ''}</p>
     {pending.roomName && <p>{pending.roomName}</p>}
@@ -106,16 +111,23 @@ function Sources({sources}:{sources:AgentSource[]}) {
     {s.articleId && <Link href={articleHref(s.articleId)} target="_blank" className="text-[#0057FF] underline">Mở bài trợ giúp</Link>}
   </li>)}</ul>;
 }
-function Answer({view,userId,active,select,read,confirm}:{view:AgentConversation;userId:string;active:boolean;select:(r:string)=>void;read:Read;confirm:(id:string)=>void}) {
-  const notice=agentViewNotice(view);
+type Booking = { form: BookingFormState; confirm: (c: CreateBookingConfirmation) => void };
+function Answer({view,userId,active,live,select,read,confirm,booking}:{view:AgentConversation;userId:string;active:boolean;live:boolean;select:(r:string)=>void;read:Read;confirm:(id:string)=>void;booking:Booking}) {
+  const notice=agentViewNotice(view), pending=view.pendingWrite, written=view.writeResult;
   return <div className="mt-2 space-y-2">
     {view.sources && <Sources sources={view.sources}/>}
     {view.outcome==='EMPTY' && view.errors.length===0 && <p>Không có kết quả phù hợp trong dữ liệu trả về.</p>}
     {view.results.map((card,i)=><ResultCard key={i} card={card} active={active} select={select} read={read} availability={canCheckAvailability(view)}/>)}
     {view.bookings.map(b=><BookingCardView key={b.reference} booking={b} active={active} read={read}/>)}
     {view.status==='MY_BOOKINGS' && view.bookings.length===0 && view.errors.length===0 && <p>Bạn chưa có đơn đặt phòng nào để hiển thị.</p>}
-    {view.pendingWrite && <PendingWriteCard pending={view.pendingWrite} active={active && view.requiredActions.includes('CONFIRM_CANCEL_BOOKING')} confirm={confirm}/>}
-    {view.writeResult?.refundRequested && view.writeResult.refundAmount != null && <p className="text-xs text-slate-700">Yêu cầu hoàn {money(view.writeResult.refundAmount)} đang chờ quản trị viên xử lý.</p>}
+    {written?.paymentLink && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm" data-testid="agent-created">
+      {written.holdExpiresAt && <p>Phòng được giữ đến {instant(written.holdExpiresAt)}.</p>}
+      <Link href={paymentLinkHref(written.paymentLink)} className="mt-2 inline-block rounded-lg bg-[#0057FF] px-3 py-2 font-medium text-white">Chọn cách thanh toán</Link>
+    </div>}
+    {written?.confirmationType==='CREATE_BOOKING' && view.suggestedReads.includes('MY_BOOKINGS') && <ReadButtons types={['MY_BOOKINGS']} active={active} read={read}/>}
+    {pending?.confirmationType==='CREATE_BOOKING' && <AgentBookingForm card={pending} form={live ? booking.form : null} active={active && view.requiredActions.includes('CONFIRM_CREATE_BOOKING')} confirm={booking.confirm}/>}
+    {pending?.confirmationType==='CANCEL_BOOKING' && <PendingWriteCard pending={pending} active={active && view.requiredActions.includes('CONFIRM_CANCEL_BOOKING')} confirm={confirm}/>}
+    {written?.refundRequested && written.refundAmount != null && <p className="text-xs text-slate-700">Yêu cầu hoàn {money(written.refundAmount)} đang chờ quản trị viên xử lý.</p>}
     {view.status==='ITINERARY' && view.itinerary && <AgentItineraryCard draft={view.itinerary} userId={userId} active={active}/>}
     {view.disclosures.map(d=>disclosures[d] ? <p className="text-xs text-slate-600" key={d}>{disclosures[d]}</p> : null)}
     {notice && <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">{notice.text}</p>}
@@ -125,6 +137,38 @@ function Answer({view,userId,active,select,read,confirm}:{view:AgentConversation
 const tabStorage=()=>{ try { return typeof window==='undefined' ? null : window.sessionStorage; } catch { return null; } };
 function Suggestions({disabled,send}:{disabled:boolean;send:(text:string)=>void}) {
   return <div className="flex flex-wrap gap-2">{['Tìm khách sạn ở Đà Nẵng','Tìm khách sạn ở Huế'].map(text=><button key={text} type="button" disabled={disabled} onClick={()=>send(text)} className="rounded-full border border-blue-200 px-3 py-2 text-xs text-[#0057FF]">{text}</button>)}</div>;
+}
+const NO_CONTACT: Partial<BookingContact> = {};
+/**
+ * Contact and consent for booking cards: memory of this mount only. What the guest typed wins over the profile. All of it
+ * goes with the conversation and once the booking exists; the consent is asked again for every card except one the server
+ * issued again after BUSY or UNKNOWN.
+ */
+function useBookingForm(session: AgentSession, token: string, conversation: AgentConversation | null): BookingFormState {
+  const [typed,setTyped]=useState(NO_CONTACT);
+  const [profile,setProfile]=useState(NO_CONTACT);
+  const [accepted,setAccepted]=useState(false);
+  useEffect(()=>{
+    let seen=session.snapshot().conversation;
+    return session.subscribe(()=>{
+      const next=session.snapshot().conversation;
+      if(next===seen) return;
+      if(next?.conversationId!==seen?.conversationId || next?.writeResult?.outcome==='CREATED') { setTyped(NO_CONTACT); setProfile(NO_CONTACT); }
+      if(next?.pendingWrite?.confirmationId!==seen?.pendingWrite?.confirmationId && !['BUSY','UNKNOWN'].includes(next?.writeResult?.outcome ?? '')) setAccepted(false);
+      seen=next;
+    });
+  },[session]);
+  const cardOf=conversation?.pendingWrite?.confirmationType==='CREATE_BOOKING' ? conversation.conversationId : null;
+  useEffect(()=>{
+    if(!cardOf) return;
+    let current=true;
+    const text=(v: unknown)=>typeof v==='string' ? v.trim() : '';
+    // Missing or unreadable: the fields stay empty and the guest fills them in.
+    userApi.getOwnProfile(token).then(p=>{if(current) setProfile({name:withoutAccents(text(p?.fullName)),email:text(p?.email),phone:sanitizePhoneInput(text(p?.phone))});}).catch(()=>{});
+    return()=>{current=false;};
+  },[cardOf,token]);
+  return {contact:{name:typed.name ?? profile.name ?? '',phone:typed.phone ?? profile.phone ?? '',email:typed.email ?? profile.email ?? ''},accepted,
+    change:(field,value)=>setTyped(t=>({...t,[field]:value})),accept:setAccepted};
 }
 function Chat({token,subject}:{token:string;subject:string}) {
   // Phase 9: only the conversation ID is kept per tab, under a one-way hash of the account (see ConversationMemory).
@@ -154,6 +198,8 @@ function Chat({token,subject}:{token:string;subject:string}) {
   const proposals=v?.pendingProposals ?? [];
   const read:Read=(readType,reference)=>void session.send({kind:'reads',readType,...(reference ? {reference} : {})} as AgentCommand);
   const confirmCancel=(confirmationId:string)=>void session.send({kind:'confirmations',pending:{confirmationType:'CANCEL_BOOKING',confirmationId}});
+  const form=useBookingForm(session,token,v);
+  const booking:Booking={form,confirm:pending=>void session.send({kind:'confirmations',pending})};
   const idle=!state.busy && !state.needsReload;
   // No conversation and nothing wrong (none yet, or just closed): opening the widget calls nothing; the next message creates one.
   const fresh=!v && !state.busy && !state.denied && !state.restorePending && !state.error;
@@ -161,8 +207,8 @@ function Chat({token,subject}:{token:string;subject:string}) {
   const composable=v ? true : !state.busy && !state.restorePending;
   const startNew=()=>{
     if(!v || state.busy) return;
-    // A pending cancellation card is dropped with the conversation: ask once before closing (the booking is unchanged).
-    if(v.pendingWrite?.confirmable && !window.confirm('Thẻ hủy đơn đang chờ sẽ bị bỏ. Tiếp tục?')) return;
+    // A pending card is dropped with the conversation: ask once before closing (no booking is changed or created).
+    if(v.pendingWrite?.confirmable && !window.confirm(`Thẻ ${v.pendingWrite.confirmationType==='CREATE_BOOKING' ? 'đặt phòng' : 'hủy đơn'} đang chờ sẽ bị bỏ. Tiếp tục?`)) return;
     void session.closeConversation().then(closed=>{if(closed) input.current?.focus();});
   };
   const selectionReads:ReadType[]=v?.selection?.type==='HOTEL' ? ['HOTEL_DETAIL','ROOMS','REVIEWS']
@@ -180,7 +226,9 @@ function Chat({token,subject}:{token:string;subject:string}) {
       <header className="flex items-center justify-between bg-[#0057FF] px-4 py-3 text-white"><div><h2 className="font-semibold">Trợ lý CheckInn</h2><p className="text-xs text-blue-100">Tìm nơi nghỉ phù hợp với bạn</p></div><div className="flex items-center">{v && <button type="button" disabled={state.busy} onClick={startNew} className="mr-1 rounded-full border border-white/60 px-3 py-1 text-xs font-medium hover:bg-white/20 disabled:opacity-50">Cuộc trò chuyện mới</button>}<button type="button" aria-label="Thu nhỏ chatbot" onClick={close} className="rounded p-2 hover:bg-white/20"><Minus size={18}/></button><button type="button" aria-label="Đóng chatbot" onClick={close} className="rounded p-2 hover:bg-white/20"><X size={18}/></button></div></header>
       <div className="flex-1 space-y-3 overflow-y-auto p-4" role="log" aria-label="Tin nhắn" aria-live="polite">
         <div className="rounded-xl bg-white p-3 text-sm"><p>Xin chào! Tôi có thể giúp tìm khách sạn, xem phòng, đánh giá và so sánh các lựa chọn.</p><p className="mt-2 text-xs text-slate-600">Trợ lý tra cứu thông tin, chưa giữ phòng và không tự đặt phòng hay thanh toán. Trợ lý chỉ hủy đơn của bạn khi bạn bấm &quot;Xác nhận hủy&quot;; hoàn tiền do quản trị viên xử lý.</p></div>
-        {state.history.map((entry,i)=>entry.notice ? <p key={i} role="note" className="border-t border-[#DDDFE3] pt-2 text-center text-xs text-slate-500">{entry.text}</p> : <div key={i} className={entry.role==='user' ? 'ml-8 rounded-xl bg-blue-100 p-3 text-sm' : 'mr-1 rounded-xl bg-white p-3 text-sm'}><p className="whitespace-pre-wrap break-words">{entry.text}</p>{entry.view && <Answer view={entry.view} userId={subject} active={!state.busy && !state.needsReload && v?.revision===entry.view.revision && v===entry.view} select={reference=>void session.send({kind:'selections',reference})} read={read} confirm={confirmCancel}/>}</div>)}
+        {state.history.map((entry,i)=>entry.notice ? <p key={i} role="note" className="border-t border-[#DDDFE3] pt-2 text-center text-xs text-slate-500">{entry.text}</p> : <div key={i} className={entry.role==='user' ? 'ml-8 rounded-xl bg-blue-100 p-3 text-sm' : 'mr-1 rounded-xl bg-white p-3 text-sm'}><p className="whitespace-pre-wrap break-words">{entry.text}</p>{entry.view && <Answer view={entry.view} userId={subject} active={!state.busy && !state.needsReload && v?.revision===entry.view.revision && v===entry.view} live={v===entry.view} booking={booking} select={reference=>void session.send({kind:'selections',reference})} read={read} confirm={confirmCancel}/>}</div>)}
+        {/* A reloaded state has no answer of its own: its live booking card is shown here. */}
+        {v?.status==='SNAPSHOT' && v.pendingWrite?.confirmationType==='CREATE_BOOKING' && <AgentBookingForm card={v.pendingWrite} form={form} active={idle && v.requiredActions.includes('CONFIRM_CREATE_BOOKING')} confirm={booking.confirm}/>}
         {v?.itinerary && v.status==='SNAPSHOT' && <AgentItineraryCard draft={v.itinerary} userId={subject} active={idle}/>}
         {state.busy && <p role="status" className="text-sm text-slate-600">Đang xử lý yêu cầu…</p>}
         <div ref={bottom}/>
@@ -210,7 +258,7 @@ function Chat({token,subject}:{token:string;subject:string}) {
           {selectionReads.length>0 && <div><p className="text-xs text-slate-600">Với lựa chọn hiện tại:</p><ReadButtons types={selectionReads} active={idle} read={read}/></div>}
           <div className="flex flex-wrap gap-3">
             {!policySuggested && state.history.length>0 && <button type="button" disabled={!idle} onClick={()=>read('CANCELLATION_POLICY')} className="text-xs text-[#0057FF] underline disabled:opacity-40">Chính sách hủy</button>}
-            {!bookingsSuggested && <button type="button" disabled={!idle} onClick={()=>read('MY_BOOKINGS')} className="text-xs text-[#0057FF] underline disabled:opacity-40">{READ_LABELS.MY_BOOKINGS}</button>}
+            {!(bookingsSuggested && policySuggested) && <button type="button" disabled={!idle} onClick={()=>read('MY_BOOKINGS')} className="text-xs text-[#0057FF] underline disabled:opacity-40">{READ_LABELS.MY_BOOKINGS}</button>}
           </div>
           {v.itinerary && !['ITINERARY','SNAPSHOT'].includes(v.status) && <div><p className="mb-1 text-xs text-slate-600">Lịch trình đang soạn: {v.itinerary.plan.base.label || 'chưa đặt tên'}, {v.itinerary.plan.days.length} ngày</p><OpenItinerary draft={v.itinerary} userId={subject} active={idle}/></div>}
           {wishes.length>0 && <p className="text-xs text-slate-600">Đang ưu tiên: {wishes.join(', ')}</p>}
