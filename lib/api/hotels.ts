@@ -263,10 +263,14 @@ export interface HotelOfferPageParams extends SearchHotelsParams {
   page?:number;size?:number;sort?:string;starRatings?:number[];guestRatings?:number[];amenities?:string[];
   /** Description of the wanted hotel; results are then ordered by fit and `sort` is not sent. */
   q?:string;
+  /** `false` keeps a city named in `q` from limiting the results. */
+  detectDestination?:boolean;
 }
 export interface HotelOfferPage {
   content:Array<MatchedHotel & {reviews:ReviewFacts}>;page:number;size:number;sort:string;
   totalElements:number;totalPages:number;availableAmenities:string[];
+  /** Cities the server read from `q` and limited the results to. */
+  destinations:string[];
 }
 function parseOfferRows(data:unknown,params:SearchHotelsParams):MatchedHotel[] {
     return readArray<{hotel: Hotel; offer: RoomOffer}>(data, row => {
@@ -303,8 +307,10 @@ export const hotelApi = {
     }
     const data=await readJson(`${API_BASE_URL}/api/hotel/hotels/offers/page?${query}`);
     if(!data||typeof data!=='object'||Array.isArray(data))throw new ReadApiError('INVALID_RESPONSE');
-    const raw=data as {search?:{mode?:unknown}|null;content:unknown;page:number;size:number;sort:string;totalElements:number;totalPages:number;availableAmenities:unknown};
+    const raw=data as {search?:{mode?:unknown;destinations?:unknown}|null;content:unknown;page:number;size:number;sort:string;totalElements:number;totalPages:number;availableAmenities:unknown};
     if(raw.page!==pageNumber||raw.size!==size||raw.sort!==(text?'RELEVANCE':sort)||(text!==''&&typeof raw.search?.mode!=='string')||!Number.isSafeInteger(raw.totalElements)||raw.totalElements<0||raw.totalPages!==Math.ceil(raw.totalElements/size)||!Array.isArray(raw.availableAmenities)||!raw.availableAmenities.every(v=>typeof v==='string'&&v.trim()&&v.length<=255)||new Set(raw.availableAmenities).size!==raw.availableAmenities.length)throw new ReadApiError('INVALID_RESPONSE');
+    const destinations=raw.search?.destinations??[];
+    if(!Array.isArray(destinations)||!destinations.every(name=>typeof name==='string'&&name.trim()))throw new ReadApiError('INVALID_RESPONSE');
     const hotels=parseOfferRows(raw.content,params);
     if(hotels.length!==Math.min(size,Math.max(0,raw.totalElements-pageNumber*size))||new Set(hotels.map(h=>h.id)).size!==hotels.length)throw new ReadApiError('INVALID_RESPONSE');
     const rows=readArray<{hotel:Hotel;reviews:ReviewFacts}>(raw.content,row=>{
@@ -314,7 +320,7 @@ export const hotelApi = {
       const ranks=readArray<{match?:{rank?:unknown}}>(raw.content,row=>Number.isSafeInteger(row.match?.rank)).map(row=>row.match!.rank as number);
       if(ranks.some((rank,index)=>rank!==pageNumber*size+index+1))throw new ReadApiError('INVALID_RESPONSE');
     }
-    return {page:raw.page,size:raw.size,sort:raw.sort,totalElements:raw.totalElements,totalPages:raw.totalPages,availableAmenities:raw.availableAmenities as string[],content:hotels.map((hotel,index)=>({...hotel,reviews:rows[index].reviews}))};
+    return {page:raw.page,size:raw.size,sort:raw.sort,totalElements:raw.totalElements,totalPages:raw.totalPages,availableAmenities:raw.availableAmenities as string[],destinations,content:hotels.map((hotel,index)=>({...hotel,reviews:rows[index].reviews}))};
   },
 
   /**
